@@ -1,0 +1,10 @@
+id: nzbhydra
+name: NZBHydra2
+summary: Searches all your Usenet indexers at once
+category: automation
+order: 43
+aliases: [nzbhydra2]
+image: lscr.io/linuxserver/nzbhydra2:latest
+web: {port: 5076}
+health: {path: /, timeout: 240}
+backup_exclude: [logs]

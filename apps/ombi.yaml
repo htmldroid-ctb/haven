@@ -1,0 +1,10 @@
+id: ombi
+name: Ombi
+summary: Lets friends and family ask for films and shows
+category: media
+order: 74
+image: lscr.io/linuxserver/ombi:latest
+web: {port: 3579}
+health: {path: /, timeout: 240}
+backup_exclude: [Logs]
+next_step: "Connect it to Sonarr with the address sonarr and port 8989, and to Radarr with radarr and port 7878."

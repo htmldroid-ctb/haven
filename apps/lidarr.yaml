@@ -1,0 +1,39 @@
+id: lidarr
+name: Lidarr
+summary: Finds music and keeps your library up to date
+category: automation
+order: 32
+image: lscr.io/linuxserver/lidarr:latest
+web: {port: 8686}
+health: {path: /ping, timeout: 180}
+folders: [media/music, torrents/music, usenet]
+mounts:
+  - {source: ., target: /data}
+  - {source: usenet, target: /downloads}
+api_key: {file: config.xml}
+files:
+  - path: config.xml
+    content: |
+      <Config>
+        <BindAddress>*</BindAddress>
+        <Port>8686</Port>
+        <ApiKey>{{api_key}}</ApiKey>
+        <AuthenticationMethod>External</AuthenticationMethod>
+        <AuthenticationRequired>Enabled</AuthenticationRequired>
+        <LogLevel>info</LogLevel>
+      </Config>
+connect:
+  kind: library
+  api: /api/v1
+  root_folder: /data/media/music
+  root_folder_extra:
+    name: Music
+    defaultMetadataProfileId: 1
+    defaultQualityProfileId: 1
+    defaultMonitorOption: all
+    defaultNewItemMonitorOption: all
+    defaultTags: []
+  category: music
+  category_field: musicCategory
+  prowlarr_app: Lidarr
+backup_exclude: [logs, MediaCover, Backups]

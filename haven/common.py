@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import ssl
 import tempfile
 import urllib.error
 import urllib.request
@@ -92,11 +93,18 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 # Haven only ever talks to apps on this machine, so system proxies are ignored.
-_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+# Some of them only speak HTTPS with a certificate they made themselves. That is fine
+# here, because the connection never leaves the machine.
+_local_tls = ssl._create_unverified_context()
+_opener = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=_local_tls),
+    _NoRedirect())
 
 
 def http(method, url, body=None, headers=None, timeout=15, form=False):
     """Return (status, text). Network failures raise OSError."""
+    if not re.match(r"https?://127\.0\.0\.1:\d+(/|$)", url):
+        raise ValueError(f"Haven only talks to apps on this machine, not to {url}")
     headers = dict(headers or {})
     data = None
     if body is not None:

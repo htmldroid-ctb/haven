@@ -1,0 +1,24 @@
+id: nzbget
+name: NZBGet
+summary: Downloads from Usenet with little memory
+category: download
+order: 21
+image: lscr.io/linuxserver/nzbget:latest
+web: {port: 6789}
+health: {path: /favicon.ico, timeout: 120}
+stop_seconds: 60
+env:
+  NZBGET_USER: haven
+  NZBGET_PASS: "{{password}}"
+folders: [usenet]
+mounts:
+  - {source: usenet, target: /downloads}
+  - {source: ., target: /data}
+login: {user: haven, password: "{{password}}"}
+connect:
+  kind: download
+  implementation: Nzbget
+  protocol: usenet
+  uses_password: true
+  fields: {username: haven}
+next_step: "Add your Usenet provider under Settings > News-servers. The login is under Manage."

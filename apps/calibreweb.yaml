@@ -1,0 +1,14 @@
+id: calibreweb
+name: Calibre-Web
+summary: Read and download your e-books from any device
+category: media
+order: 81
+aliases: [calibre-web]
+image: lscr.io/linuxserver/calibre-web:latest
+web: {port: 8083}
+health: {path: /, timeout: 240}
+folders: [media/books]
+mounts:
+  - {source: media/books, target: /books}
+login: {user: admin, password: admin123, note: Change it after the first sign-in.}
+next_step: "Create a library with Calibre first. Then enter /books as the location of the database."

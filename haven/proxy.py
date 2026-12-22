@@ -40,15 +40,26 @@ def caddyfile(settings, apps, manifests):
             f"\treverse_proxy {web}",
             "}"]
     for app_id, app in sorted(apps.items()):
-        if app_id not in manifests:
+        manifest = manifests.get(app_id)
+        if not manifest or not manifest["web"]:
             continue
         out += ["", f"{app_id}.{settings['domain']} {{", "\timport common"]
         if not app["direct"]:
             out.append("\timport login")
-        out += [f"\treverse_proxy 127.0.0.1:{app['host_port']} {{",
-                # An app never gets to see the cookie that opens the other apps.
-                '\t\theader_up Cookie "haven_access=[^;]*(; )?" ""',
-                "\t}", "}"]
+        # An app never gets to see the cookie that opens the other apps.
+        hide = '\t\theader_up Cookie "haven_access=[^;]*(; )?" ""'
+        side = manifest["side_port"]
+        if side and app.get("side_port"):
+            out += [f"\thandle_path {side['path']}* {{",
+                    f"\t\treverse_proxy 127.0.0.1:{app['side_port']} {{",
+                    "\t" + hide, "\t\t}", "\t}"]
+        secure = manifest["web"]["scheme"] == "https"
+        out += ["\thandle {",
+                f"\treverse_proxy {'https://' if secure else ''}127.0.0.1:{app['host_port']} {{",
+                hide]
+        if secure:  # its own certificate cannot be checked, but this never leaves the server
+            out += ["\t\ttransport http {", "\t\t\ttls_insecure_skip_verify", "\t\t}"]
+        out += ["\t}", "\t}", "}"]
     return "\n".join(out) + "\n"
 
 

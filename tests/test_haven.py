@@ -9,10 +9,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from haven import archive, auth, manifests, proxy, web  # noqa: E402
+from haven import archive, auth, cli, manifests, proxy, web  # noqa: E402
 from haven.common import DEFAULTS, HavenError  # noqa: E402
 
 SETTINGS = {**DEFAULTS, "domain": "box.example.com", "panel_host": "panel.box.example.com"}
+
+
+SWIZZIN = """airsonic autobrr bazarr btsync calibre calibrecs calibreweb deluge duckdns emby
+ffmpeg filebrowser flood jackett jellyfin jfago letsencrypt librespeed lidarr lounge medusa
+mylar navidrome netdata netronome nextcloud nginx nzbget nzbhydra ombi organizr panel plex
+prowlarr qbittorrent quassel qui quota radarr rapidleech rclone rtorrent rutorrent sabnzbd
+shellinabox sickchill sickgear sonarr syncthing tautulli transmission vsftpd webmin wireguard
+x2go xmrig znc""".split()
 
 
 class Manifests(unittest.TestCase):
@@ -21,8 +29,24 @@ class Manifests(unittest.TestCase):
     def test_built_in_apps_are_valid(self):
         apps, problems = manifests.load_all()
         self.assertEqual(problems, [])
-        self.assertEqual(list(apps),
+        self.assertEqual([i for i, a in apps.items() if a["starter"]],
                          ["qbittorrent", "sonarr", "radarr", "prowlarr", "jellyfin"])
+
+    def test_names_and_ports_do_not_clash(self):
+        apps, _ = manifests.load_all()
+        names = [*apps, *(alias for a in apps.values() for alias in a["aliases"])]
+        self.assertEqual(len(names), len(set(names)))
+        ports = [p["port"] for a in apps.values() for p in a["public_ports"]]
+        self.assertEqual(len(ports), len(set(ports)))
+        for app_id, app in apps.items():
+            for other in app["needs"]:
+                self.assertIn(other, apps, app_id)
+
+    def test_every_swizzin_app_has_a_place(self):
+        apps, _ = manifests.load_all()
+        names = {*apps, *(alias for a in apps.values() for alias in a["aliases"]),
+                 *cli.NOT_NEEDED}
+        self.assertEqual([p for p in SWIZZIN if p not in names], [])
 
     def test_unsafe_manifests_are_refused(self):
         for extra in ({"privileged": True}, {"id": "../x"}, {"id": "panel"},
@@ -30,6 +54,9 @@ class Manifests(unittest.TestCase):
                       {"mounts": [{"source": "../etc", "target": "/x"}]},
                       {"mounts": [{"source": "/etc", "target": "/x"}]},
                       {"mounts": [{"source": ".", "target": "/x:rw"}]},
+                      {"network_admin": True}, {"host_monitor": True},
+                      {"setup_command": ["sh"]}, {"config_path": "/a:/b"},
+                      {"side_port": {"path": "x", "port": 1}},
                       {"files": [{"path": "../../x", "content": ""}]}):
             with self.assertRaises(HavenError, msg=str(extra)):
                 manifests.check({**self.BASE, **extra}, "demo.yaml")
@@ -92,7 +119,8 @@ class Proxy(unittest.TestCase):
     def test_every_app_is_behind_the_login_unless_opened(self):
         apps = {"sonarr": {"direct": 0, "host_port": 21000},
                 "jellyfin": {"direct": 1, "host_port": 21001}}
-        text = proxy.caddyfile(SETTINGS, apps, {"sonarr": {}, "jellyfin": {}})
+        known, _ = manifests.load_all()
+        text = proxy.caddyfile(SETTINGS, apps, known)
         blocks = {b.split(" ")[0]: b for b in text.split("\n\n")}
         self.assertIn("import login", blocks["sonarr.box.example.com"])
         self.assertNotIn("import login", blocks["jellyfin.box.example.com"])
@@ -125,6 +153,25 @@ class Archive(unittest.TestCase):
                            if not p.is_dir() or p.is_symlink())
             self.assertEqual(found, ["a/b/good.txt", "a/b/link/through.txt"])
             self.assertFalse(os.path.islink(target / "link"))
+
+    @unittest.skipIf(os.geteuid(), "changing file owners needs root")
+    def test_databases_come_back_exactly_and_links_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data, saved = Path(folder) / "data", Path(folder) / "saved"
+            for path in (data / "cloud", saved / "cloud", Path(folder) / "victim"):
+                path.mkdir(parents=True)
+            (data / "cloud/a.db").write_text("new")
+            (data / "cloud/a.db-wal").write_text("newer")
+            (saved / "cloud/a.db").write_text("old")
+            patterns = ["cloud/*.db", "cloud/*.db-wal"]
+            archive.restore_data_files(saved, data, patterns, {"cloud/a.db": (0, 0)}, 0, 0)
+            self.assertEqual((data / "cloud/a.db").read_text(), "old")
+            self.assertFalse((data / "cloud/a.db-wal").exists())
+            (data / "cloud").rename(data / "moved")
+            (data / "cloud").symlink_to(Path(folder) / "victim")
+            with self.assertRaises(OSError):
+                archive.restore_data_files(saved, data, patterns, {}, 0, 0)
+            self.assertEqual(list((Path(folder) / "victim").iterdir()), [])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,16 @@
+id: nextcloud
+name: Nextcloud
+summary: Your own cloud for files, calendars and contacts
+category: files
+order: 101
+image: lscr.io/linuxserver/nextcloud:latest
+web: {port: 443, scheme: https}
+health: {path: /status.php, timeout: 600}
+private_folders: [nextcloud]
+mounts:
+  - {source: nextcloud, target: /data}
+# The database sits next to the files, so it is saved together with the settings.
+data_files: ["nextcloud/*.db", "nextcloud/*.db-wal", "nextcloud/*.db-shm"]
+own_login: {ready_path: /status.php, ready_key: installed}
+backup_exclude: [log]
+next_step: "Create your account and keep SQLite as the database. For the phone and desktop apps, turn on access under Manage."

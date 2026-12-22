@@ -20,8 +20,8 @@ Usage: sudo bash install.sh [options]
   --email ADDRESS    where Let's Encrypt sends certificate warnings (optional)
   --data FOLDER      where downloads and media are kept (default /data)
   --timezone ZONE    e.g. Europe/London (default: the server's)
-  --apps LIST        apps to install right away: all, none, or names,
-                     e.g. --apps "qbittorrent sonarr"
+  --apps LIST        apps to install right away: basic, none, or names,
+                     e.g. --apps "rtorrent sonarr"
   --self-signed      use a self-signed certificate instead of Let's Encrypt
   --unattended       ask nothing; set the password with HAVEN_PASSWORD
   --any-os           skip the operating system check
@@ -122,16 +122,19 @@ if [ "$UPGRADE" = 0 ]; then
 
   # ---- which apps ----
   AVAILABLE="$(for file in "$SRC"/apps/*.yaml; do basename "$file" .yaml; done | tr '\n' ' ')"
+  # Swizzin's names work too, e.g. rutorrent or btsync.
+  ALIASES="$(sed -n 's/^aliases: \[\(.*\)\]$/\1/p' "$SRC"/apps/*.yaml | tr ',\n' '  ')"
+  BASIC="$(grep -l '^starter: true' "$SRC"/apps/*.yaml | while read -r file; do basename "$file" .yaml; done | tr '\n' ' ')"
   # Prints the chosen names, or fails with the first one that does not exist.
   pick_apps() {
     local name picked=""
     case "${1,,}" in
-      all) echo "$AVAILABLE"; return ;;
+      basic) echo "$BASIC"; return ;;
       none) return ;;
     esac
     for name in ${1//,/ }; do
       name="${name,,}"
-      case " $AVAILABLE" in *" $name "*) picked+="$name " ;; *) echo "$name"; return 1 ;; esac
+      case " $AVAILABLE $ALIASES " in *" $name "*) picked+="$name " ;; *) echo "$name"; return 1 ;; esac
     done
     echo "$picked"
   }
@@ -139,9 +142,11 @@ if [ "$UPGRADE" = 0 ]; then
     CHOSEN="$(pick_apps "${APPS:-none}")" || die "there is no app called $CHOSEN. Choose from: $AVAILABLE"
   else
     echo
-    note "Apps: $AVAILABLE"
+    note "Basic set: $BASIC"
+    note "All apps:"
+    fold -s -w 76 <<<"$AVAILABLE" | sed 's/^/    /'
     while :; do
-      ask APPS "Which ones? Type all, none, or some names" "all"
+      ask APPS "Which ones? Type basic, none, or names" "basic"
       CHOSEN="$(pick_apps "$APPS")" && break
       note "There is no app called $CHOSEN."
     done
@@ -256,8 +261,11 @@ if [ "$UPGRADE" = 1 ]; then
 else
   if [ -n "$CHOSEN" ]; then
     say "Installing your apps"
+    # Some apps have a question of their own, such as Plex, so give them the keyboard.
+    answers=/dev/null
+    if [ "$ASK" = 1 ]; then answers=/dev/tty; fi
     # shellcheck disable=SC2086
-    haven install $CHOSEN || note "Not every app was installed. You can try again in the dashboard."
+    haven install $CHOSEN <"$answers" || note "Not every app was installed. You can try again in the dashboard."
   fi
   if ! getent hosts "$PANEL" >/dev/null; then
     say "One thing left: $PANEL has no DNS record yet."

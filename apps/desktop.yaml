@@ -1,0 +1,13 @@
+id: desktop
+name: Desktop
+summary: A Linux desktop in your browser. Replaces X2Go
+category: server
+order: 126
+aliases: [x2go, webtop]
+image: lscr.io/linuxserver/webtop:latest
+web: {port: 3001, scheme: https}
+health: {path: /, timeout: 300}
+shm_mb: 1024
+mounts:
+  - {source: ., target: /data}
+backup_exclude: [.cache]

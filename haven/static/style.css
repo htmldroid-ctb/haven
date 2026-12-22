@@ -46,9 +46,9 @@ body {
   font-variant-numeric: tabular-nums;
   padding-bottom: 6rem;
 }
-h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
+h1, h2, h3, h4, p, dl, dd, ul { margin: 0; padding: 0; }
 h2 { font-size: 1.5rem; font-weight: 640; font-stretch: 112%; line-height: 1.2; }
-h3 { font-size: 1.0625rem; font-weight: 640; line-height: 1.35; }
+h3, h4 { font-size: 1.0625rem; font-weight: 640; line-height: 1.35; }
 a { color: inherit; }
 [hidden] { display: none !important; }
 .wrap { max-width: 64rem; margin: 0 auto; padding: 0 1.5rem; }
@@ -100,6 +100,12 @@ section + section { margin-top: 3rem; }
 .state.busy::before { border-top-color: transparent; animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 
+.group + .group { margin-top: 2rem; }
+.group h3 { font-stretch: 112%; margin-bottom: .5rem; }
+.group .rows { border-color: var(--line); }
+.starter { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; background: var(--shallow); padding: 1.25rem 1.4rem; }
+.starter p { margin-top: .3rem; }
+
 /* controls */
 button, .button {
   font: inherit; font-weight: 560; line-height: 1.2; color: var(--ink); background: transparent;
@@ -117,10 +123,12 @@ button:disabled { opacity: .5; cursor: default; }
 label { display: block; font-weight: 560; }
 label.check { display: flex; gap: .6rem; align-items: flex-start; font-weight: 400; }
 label.check input { margin-top: .3rem; accent-color: var(--ink); }
-input[type=password], input[type=text] {
+input[type=password], input[type=text], input[type=search] {
   font: inherit; display: block; width: 100%; max-width: 22rem; margin-top: .3rem; padding: .55rem .7rem;
   color: var(--ink); background: var(--deep); border: 1px solid var(--soft); border-radius: 3px;
 }
+.help { display: block; font-weight: 400; color: var(--soft); font-size: .9375rem; }
+#search { margin: 0; width: 18rem; }
 form { display: grid; gap: 1rem; justify-items: start; width: 100%; }
 form label:not(.check) { width: 100%; }
 
@@ -168,6 +176,7 @@ pre.log {
   .row { grid-template-columns: minmax(0, 1fr) auto; }
   .row .acts { grid-column: 1 / -1; justify-content: flex-start; }
   .row.two { grid-template-columns: 1fr; }
+  #search { width: 100%; max-width: none; }
   .strip .line { display: none; }
   .strip strong { flex: 1; white-space: normal; }
 }

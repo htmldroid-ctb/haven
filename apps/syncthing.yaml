@@ -1,0 +1,12 @@
+id: syncthing
+name: Syncthing
+summary: Keeps folders the same on all your devices
+category: files
+order: 102
+image: lscr.io/linuxserver/syncthing:latest
+web: {port: 8384}
+health: {path: /, timeout: 120}
+public_ports: [{port: 22000, protocols: [tcp, udp], label: Sync}]
+mounts:
+  - {source: ., target: /data}
+next_step: "Syncthing asks you to set a password. You do not need one, because the Haven login protects this page."

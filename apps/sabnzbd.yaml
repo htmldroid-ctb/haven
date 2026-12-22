@@ -1,0 +1,44 @@
+id: sabnzbd
+name: SABnzbd
+summary: Downloads from Usenet
+category: download
+order: 20
+image: lscr.io/linuxserver/sabnzbd:latest
+web: {port: 8080}
+health: {path: /, timeout: 180}
+stop_seconds: 60
+folders: [usenet/incomplete, usenet/complete]
+mounts:
+  - {source: ., target: /data}
+api_key: {file: sabnzbd.ini}
+files:
+  - path: sabnzbd.ini
+    # inet_exposure 4: visitors arrive through the Haven login, from any address.
+    content: |
+      [misc]
+      host = 0.0.0.0
+      port = 8080
+      api_key = {{api_key}}
+      host_whitelist = {{host}}, sabnzbd
+      inet_exposure = 4
+      download_dir = /data/usenet/incomplete
+      complete_dir = /data/usenet/complete
+      permissions = 775
+      [categories]
+      [[*]]
+      name = *
+      pp = 3
+      script = None
+      dir = ""
+      [[tv]]
+      name = tv
+      dir = tv
+      [[movies]]
+      name = movies
+      dir = movies
+      [[music]]
+      name = music
+      dir = music
+connect: {kind: download, implementation: Sabnzbd, protocol: usenet, uses_key: true}
+backup_exclude: [logs]
+next_step: Add your Usenet provider in the wizard. Sonarr and Radarr are connected already.

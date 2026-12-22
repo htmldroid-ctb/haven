@@ -161,6 +161,9 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/apps/([a-z0-9-]+)/logs", path)
         if match:
             return self.send_json({"text": client.ask("logs", app=match[1])})
+        match = re.fullmatch(r"/api/apps/([a-z0-9-]+)/login", path)
+        if match:
+            return self.send_json(client.ask("login_details", app=match[1]))
         return self.fail(404, "There is nothing here.")
 
     def static(self, name):
@@ -224,6 +227,8 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/apps/([a-z0-9-]+)/([a-z_]+)", path)
         if match and match[2] in APP_ACTIONS:
             options = {}
+            if match[2] == "install" and isinstance(body.get("answers"), dict):
+                options["answers"] = {str(k): str(v) for k, v in body["answers"].items()}
             if match[2] == "remove":
                 options["delete_settings"] = body.get("delete_settings") is True
             if match[2] == "direct":

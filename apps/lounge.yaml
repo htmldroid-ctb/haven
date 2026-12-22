@@ -1,0 +1,13 @@
+id: lounge
+name: The Lounge
+summary: Always-on IRC chat in your browser. Replaces Quassel
+category: chat
+order: 110
+aliases: [thelounge, quassel]
+image: lscr.io/linuxserver/thelounge:latest
+web: {port: 9000}
+health: {path: /, timeout: 120}
+login: {user: haven, password: "{{password}}"}
+setup_command: [s6-setuidgid, abc, thelounge, add, haven, --password, "{{password}}", --save-logs]
+own_login: {ready_path: /, ready_status: 200}
+next_step: The login is under Manage.

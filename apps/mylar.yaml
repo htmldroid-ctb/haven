@@ -1,0 +1,13 @@
+id: mylar
+name: Mylar
+summary: Finds comics and keeps your collection up to date
+category: automation
+order: 53
+image: lscr.io/linuxserver/mylar3:latest
+web: {port: 8090}
+health: {path: /, timeout: 240}
+aliases: [mylar3]
+folders: [media/comics, torrents]
+mounts:
+  - {source: ., target: /data}
+next_step: "Use /data/media/comics as the comic folder."

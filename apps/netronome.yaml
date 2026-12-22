@@ -1,0 +1,13 @@
+id: netronome
+name: Netronome
+summary: Runs speed tests on a schedule and keeps the history
+category: server
+order: 121
+image: ghcr.io/autobrr/netronome:latest
+web: {port: 7575}
+health: {path: /health, timeout: 120}
+config_path: /data
+user: true
+env:
+  # The Haven login already protects this page.
+  NETRONOME__AUTH_WHITELIST: "{{subnet}}"

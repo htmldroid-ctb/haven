@@ -1,0 +1,26 @@
+id: plex
+name: Plex
+summary: Streams your library to almost any screen
+category: media
+order: 60
+image: lscr.io/linuxserver/plex:latest
+web: {port: 32400}
+health: {path: /identity, timeout: 300}
+open_path: /web
+env: {VERSION: docker}
+ask:
+  - env: PLEX_CLAIM
+    label: Plex claim code
+    help: "Get it at plex.tv/claim. It only works for 4 minutes, so copy it right before installing."
+    pattern: "claim-[A-Za-z0-9_-]+"
+folders: [media/tv, media/movies, media/music]
+mounts:
+  - {source: media, target: /data/media, read_only: true}
+own_login:
+  ready_path: /identity
+  ready_text: claimed="1"
+backup_exclude:
+  - "Library/Application Support/Plex Media Server/Cache"
+  - "Library/Application Support/Plex Media Server/Logs"
+  - "Library/Application Support/Plex Media Server/Crash Reports"
+next_step: "Add libraries from /data/media. For phone and TV apps, turn on access under Manage, then enter {{url}}:443 in Plex under Settings > Network > Custom server access URLs."

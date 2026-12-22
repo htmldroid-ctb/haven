@@ -1,0 +1,22 @@
+id: flood
+name: Flood
+summary: A modern web page for qBittorrent
+category: download
+order: 14
+image: jesec/flood:latest
+web: {port: 3000}
+health: {path: /, timeout: 120}
+needs: [qbittorrent]
+user: true
+env:
+  HOME: /config
+  FLOOD_OPTION_rundir: /config
+  FLOOD_OPTION_auth: none
+  FLOOD_OPTION_qburl: http://qbittorrent:8080
+  FLOOD_OPTION_qbuser: haven
+  FLOOD_OPTION_qbpass: haven
+  FLOOD_OPTION_allowedpath: /data
+folders: [torrents]
+mounts:
+  - {source: ., target: /data}
+backup_exclude: [.npm, .cache]

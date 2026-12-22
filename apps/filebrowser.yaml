@@ -1,0 +1,16 @@
+id: filebrowser
+name: File Browser
+summary: Upload, download and sort your files. Replaces FTP
+category: files
+order: 100
+aliases: [vsftpd]
+image: filebrowser/filebrowser:latest
+web: {port: 80}
+health: {path: /health, timeout: 120}
+config_path: {settings: /config, database: /database}
+user: true
+env:
+  # No second password: the Haven login already protects this page.
+  FB_NOAUTH: "true"
+mounts:
+  - {source: ., target: /srv}

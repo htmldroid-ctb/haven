@@ -1,6 +1,8 @@
 id: prowlarr
 name: Prowlarr
 summary: Manages your indexers and shares them with Sonarr and Radarr
+category: automation
+starter: true
 order: 40
 image: lscr.io/linuxserver/prowlarr:latest
 web: {port: 9696}

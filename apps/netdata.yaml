@@ -1,0 +1,16 @@
+id: netdata
+name: Netdata
+summary: Live charts of everything your server does
+category: server
+order: 122
+image: netdata/netdata:stable
+web: {port: 19999}
+health: {path: /api/v1/info, timeout: 180}
+config_path: {lib: /var/lib/netdata, cache: /var/cache/netdata}
+owner: "201:201"
+# Reads the server's own figures. It cannot change anything.
+host_monitor: true
+env:
+  DISABLE_TELEMETRY: "1"
+backup_exclude: [cache]
+next_step: You can skip the sign-in that Netdata shows. The charts also work without an account.

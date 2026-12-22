@@ -1,0 +1,14 @@
+id: jfago
+name: jfa-go
+summary: Sends invites for your Jellyfin or Emby server
+category: media
+order: 72
+aliases: [jfa-go]
+image: hrfee/jfa-go:latest
+web: {port: 8056}
+health: {path: /, timeout: 120}
+config_path: /data
+user: true
+# Guests need to reach their invite link. The setup must be finished first.
+own_login: {ready_path: /token/login, ready_status: 401}
+next_step: "Use http://jellyfin:8096 as the address of Jellyfin. Turn on access under Manage so guests can open their invites."

@@ -1,0 +1,11 @@
+id: jackett
+name: Jackett
+summary: Connects indexers that Prowlarr does not cover
+category: automation
+order: 42
+image: lscr.io/linuxserver/jackett:latest
+web: {port: 9117}
+health: {path: /, timeout: 240}
+folders: [torrents]
+mounts:
+  - {source: torrents, target: /downloads}

@@ -1,0 +1,35 @@
+id: transmission
+name: Transmission
+summary: A small and simple torrent client
+category: download
+order: 13
+image: lscr.io/linuxserver/transmission:latest
+web: {port: 9091}
+health: {path: /transmission/web/, timeout: 120}
+open_path: /transmission/web/
+torrent_port: true
+stop_seconds: 60
+env:
+  PEERPORT: "{{torrent_port}}"
+folders: [torrents]
+mounts:
+  - {source: ., target: /data}
+files:
+  - path: settings.json
+    content: |
+      {
+          "download-dir": "/data/torrents",
+          "incomplete-dir-enabled": false,
+          "peer-port": {{torrent_port}},
+          "peer-port-random-on-start": false,
+          "port-forwarding-enabled": false,
+          "rpc-bind-address": "0.0.0.0",
+          "rpc-authentication-required": false,
+          "rpc-whitelist-enabled": false,
+          "rpc-host-whitelist-enabled": false,
+          "watch-dir-enabled": false
+      }
+connect:
+  kind: download
+  implementation: Transmission
+  fields: {urlBase: /transmission/}

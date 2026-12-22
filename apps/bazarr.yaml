@@ -1,0 +1,13 @@
+id: bazarr
+name: Bazarr
+summary: Finds subtitles for your films and shows
+category: automation
+order: 34
+image: lscr.io/linuxserver/bazarr:latest
+web: {port: 6767}
+health: {path: /, timeout: 240}
+folders: [media]
+mounts:
+  - {source: ., target: /data}
+backup_exclude: [logs, log, cache]
+next_step: "Connect it to Sonarr with the address sonarr and port 8989, and to Radarr with radarr and port 7878. Each app shows its API key under Settings > General."

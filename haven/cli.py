@@ -31,6 +31,71 @@ def job(action, **fields):
     return follow(client.ask(action, **fields)["job"])
 
 
+# Swizzin packages that have no counterpart here, and why.
+NOT_NEEDED = {
+    "nginx": "Haven brings its own HTTPS proxy.",
+    "letsencrypt": "Haven gets its certificates by itself.",
+    "panel": "Haven's dashboard takes its place.",
+    "ffmpeg": "The apps that need FFmpeg already contain it.",
+    "quota": "Quotas split a server between several users. Haven is made for one.",
+    "webmin": "It manages the whole server as root from a web page, which would undo"
+              " Haven's separation. Use SSH or the Web terminal.",
+    "xmrig": "Most VPS providers forbid mining and suspend servers for it.",
+}
+
+
+def install(args):
+    answers = {}
+    for item in args.set or []:
+        name, separator, value = item.partition("=")
+        if not separator:
+            raise HavenError(f"--set needs NAME=VALUE, not {item!r}")
+        answers[name] = value
+    result = 0
+    for name in args.apps:
+        if name in NOT_NEEDED:
+            print(f"{name}: {NOT_NEEDED[name]}")
+            continue
+        app = next((a for a in client.ask("overview")["apps"]
+                    if name == a["id"] or name in a["aliases"]), None)
+        for question in app["ask"] if app else []:
+            if question["env"] in answers or not sys.stdin.isatty():
+                continue
+            if question["help"]:
+                print(question["help"])
+            default = f" [{question['default']}]" if question["default"] else ""
+            answers[question["env"]] = input(f"{question['label']}{default}: ").strip() \
+                or question["default"]
+        try:
+            result = max(result, job("install", app=name, answers=answers))
+        except HavenError as exc:  # one bad name should not stop the others
+            print(f"haven: {exc}", file=sys.stderr)
+            result = 1
+    return result
+
+
+def list_apps(_):
+    data = client.ask("overview")
+    for category in data["categories"]:
+        group = [a for a in data["apps"] if a["category"] == category]
+        if group:
+            print(f"\n{category}")
+        for app in group:
+            print(f"  {'*' if app['installed'] else ' '} {app['id']:<14}{app['summary']}")
+    print("\n* installed")
+    return 0
+
+
+def show_login(args):
+    details = client.ask("login_details", app=args.app)
+    for label, key in (("User name", "user"), ("Password", "password")):
+        if details[key]:
+            print(f"{label:<11}{details[key]}")
+    if details["note"]:
+        print(details["note"])
+    return 0
+
+
 def status(_):
     data = client.ask("overview")
     print(f"Haven {data['version']}")
@@ -41,9 +106,9 @@ def status(_):
     for app in data["apps"]:
         if app["installed"]:
             state = app["state"] if app["status"] == "installed" else app["status"]
-            print(f"  {app['name']:<14}{state:<12}{app['url']}")
-        else:
-            print(f"  {app['name']:<14}{'-':<12}not installed")
+            print(f"  {app['id']:<14}{state:<12}{app['open_url'] if app['has_web'] else ''}")
+    if not any(app["installed"] for app in data["apps"]):
+        print("  No apps yet. See them with: haven apps")
     for problem in data["problems"]:
         print(f"\nProblem: {problem}")
     return 0
@@ -97,8 +162,9 @@ def doctor(_):
         line(code == 200, "The dashboard answers", "systemctl status haven-web")
     except OSError:
         line(False, "The dashboard does not answer", "systemctl status haven-web")
-    names = [settings["panel_host"]] + [f"{a['id']}.{settings['domain']}"
-                                        for a in data["apps"] if a["installed"]]
+    names = [settings["panel_host"]] + [
+        f"{a['id']}.{settings['domain']}" for a in data["apps"]
+        if a["installed"] and a["has_web"]]
     found = {}
     for name in names:
         try:
@@ -127,8 +193,14 @@ def main():
 
     add("status", "show what is installed and running", status)
     add("doctor", "check for common problems", doctor)
-    for name, text in (("install", "install apps"), ("start", "start apps"),
-                       ("stop", "stop apps"), ("restart", "restart apps")):
+    add("apps", "list every app you can install", list_apps)
+    command = add("install", "install apps, by Haven's or Swizzin's names", install)
+    command.add_argument("apps", nargs="+")
+    command.add_argument("--set", action="append", metavar="NAME=VALUE",
+                         help="answer an app's question, e.g. --set PLEX_CLAIM=claim-xxxx")
+    command = add("login", "show the first login of an app", show_login)
+    command.add_argument("app")
+    for name, text in (("start", "start apps"), ("stop", "stop apps"), ("restart", "restart apps")):
         command = add(name, text, lambda a: max(job(a.command, app=x) for x in a.apps))
         command.add_argument("apps", nargs="+")
     command = add("update", "update apps, or everything with --all",

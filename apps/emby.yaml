@@ -1,0 +1,15 @@
+id: emby
+name: Emby
+summary: Streams your library. An alternative to Jellyfin and Plex
+category: media
+order: 61
+image: lscr.io/linuxserver/emby:latest
+web: {port: 8096}
+health: {path: /emby/System/Info/Public, timeout: 240}
+folders: [media/tv, media/movies]
+mounts:
+  - {source: media, target: /data/media, read_only: true}
+# The setup pages answer everyone until an account exists, and refuse afterwards.
+own_login: {ready_path: /emby/Startup/Configuration, ready_status: 401}
+backup_exclude: [cache, logs, transcoding-temp]
+next_step: Open it once to create your account, then add /data/media/tv and /data/media/movies as libraries.

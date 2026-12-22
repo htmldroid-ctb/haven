@@ -1,0 +1,21 @@
+id: rclone
+name: Rclone
+summary: Copies files to and from cloud storage
+category: files
+order: 104
+image: rclone/rclone:latest
+web: {port: 5580}
+# The page and the engine behind it are two servers. Both appear under one address.
+side_port: {path: /rc/, port: 5572}
+open_path: "/login?user=haven&url={{url}}/rc/"
+health: {path: /, timeout: 120}
+user: true
+command: [gui, --addr, ":5580", --api-addr, ":5572", --no-open-browser, --user, haven, --pass, "{{password}}"]
+env:
+  HOME: /config
+  XDG_CONFIG_HOME: /config
+  XDG_CACHE_HOME: /config/cache
+mounts:
+  - {source: ., target: /data}
+login: {user: haven, password: "{{password}}", note: "If it asks for a server address, use {{url}}/rc/"}
+backup_exclude: [cache]

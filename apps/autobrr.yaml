@@ -1,0 +1,11 @@
+id: autobrr
+name: autobrr
+summary: Grabs new releases from IRC the moment they appear
+category: automation
+order: 45
+image: ghcr.io/autobrr/autobrr:latest
+web: {port: 7474}
+health: {path: /api/healthz/liveness, timeout: 120}
+user: true
+backup_exclude: [logs]
+next_step: "Create your account. Then add qBittorrent as a client with the address http://qbittorrent:8080 and no password."

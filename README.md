@@ -10,7 +10,8 @@ undoes any update that breaks.
 
 - A **fresh** VPS with Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04
   (64-bit Intel/AMD or ARM, with full virtualisation such as KVM)
-- 2 GB of memory or more
+- 2 GB of memory for the basic set. Allow more for each further app, and 4 GB or
+  more if you add Nextcloud, Calibre or the Desktop
 - Ports 80 and 443 free. Do not install it next to Swizzin or another panel
 - A domain is recommended but not required
 
@@ -26,12 +27,12 @@ undoes any update that breaks.
 
    To skip the questions:
 
-       curl -fsSL https://raw.githubusercontent.com/htmldroid-ctb/haven/main/get.sh | sudo bash -s -- --unattended --domain box.example.com --apps all
+       curl -fsSL https://raw.githubusercontent.com/htmldroid-ctb/haven/main/get.sh | sudo bash -s -- --unattended --domain box.example.com --apps basic
 
    Without GitHub: copy `haven.zip` over, then `unzip haven.zip && cd haven && sudo bash install.sh`.
 
-3. Open `https://panel.box.example.com` and sign in. If you chose no apps, press
-   **Install all and connect them**.
+3. Open `https://panel.box.example.com` and sign in. Add more apps from the
+   list whenever you like.
 
 Without a domain, leave that question empty. Haven then uses an address based on
 your IP with a self-signed certificate, and your browser shows a warning.
@@ -47,6 +48,46 @@ port (TCP and UDP) shown under qBittorrent > Manage.
    `/data/media/movies` as libraries.
 4. **Jellyfin on a phone or TV:** open Manage and choose *Let phone and TV apps in*.
 
+## Apps
+
+| For | Apps |
+|---|---|
+| Downloading | qBittorrent, rTorrent with ruTorrent, Deluge, Transmission, Flood, qui, SABnzbd, NZBGet, pyLoad |
+| Finding and organising | Sonarr, Radarr, Lidarr, Bazarr, Prowlarr, Jackett, NZBHydra2, autobrr, Medusa, SickGear, SickChill, Mylar |
+| Watching, listening, reading | Jellyfin, Plex, Emby, Navidrome, Airsonic, Tautulli, Ombi, jfa-go, Calibre, Calibre-Web |
+| Files and sync | File Browser, Nextcloud, Syncthing, Resilio Sync, Rclone |
+| Chat | The Lounge, ZNC |
+| Server tools | Organizr, LibreSpeed, Netronome, Netdata, Web terminal, Desktop, WireGuard, DuckDNS |
+
+Every download client is connected to Sonarr, Radarr and Lidarr by itself. If you
+install several, the first one gets the downloads and the others are spares.
+
+### Coming from Swizzin
+
+Swizzin's names work: `sudo haven install rutorrent` installs rTorrent. Some packages
+have a different counterpart:
+
+| Swizzin | Haven |
+|---|---|
+| `rutorrent` | part of rTorrent |
+| `btsync` | Resilio Sync, its new name |
+| `calibrecs` | part of Calibre |
+| `quassel` | The Lounge. Quassel's container image is no longer maintained |
+| `rapidleech` | pyLoad |
+| `shellinabox` | Web terminal |
+| `vsftpd` | File Browser, or SFTP with your normal SSH login |
+| `x2go` | Desktop |
+| `nginx`, `letsencrypt`, `panel`, `ffmpeg` | built in |
+| `quota` | not needed, Haven is for one person |
+| `webmin` | left out: it runs the whole server as root from a web page |
+| `xmrig` | left out: most VPS providers forbid mining |
+
+### Open ports
+
+Most apps can only be reached through the Haven login. These also open a port of their
+own, because other devices connect to it: torrent clients (random port, see Manage),
+Syncthing 22000, Resilio Sync 55555, WireGuard 51820/udp and ZNC 6697.
+
 ## Folders
 
 | Folder | Holds |
@@ -55,6 +96,7 @@ port (TCP and UDP) shown under qBittorrent > Manage.
 | `/data/media` | the finished library, hard-linked so nothing is stored twice |
 | `/var/lib/haven/config` | each app's settings |
 | `/var/lib/haven/backups` | backups |
+| `/data/nextcloud` | your Nextcloud files |
 | `/etc/haven/config.json` | Haven's settings (then run `sudo haven setup`) |
 
 Haven never deletes anything in `/data`.
@@ -65,7 +107,9 @@ Everything in the dashboard also works over SSH:
 
     sudo haven status                 what is running
     sudo haven doctor                 find common problems
-    sudo haven install sonarr radarr
+    sudo haven apps                   every app you can install
+    sudo haven install rtorrent sonarr
+    sudo haven login znc              an app's first user name and password
     sudo haven update --all           update everything
     sudo haven undo-update sonarr     go back to the previous version
     sudo haven logs sonarr
@@ -106,7 +150,7 @@ It then appears in the dashboard. The files in `apps/` show every option.
   both the old version and its settings come back.
 - **Logins:** the Haven login covers every app, so Sonarr, Radarr, Prowlarr and
   qBittorrent do not ask again. They trust each other on a private network.
-- **Backups** contain settings and logins, not media. Keep them private, and
+- **Backups** contain settings and logins, not media or Nextcloud files. Keep them private, and
   copy them off the server from time to time.
 
 ## Tests

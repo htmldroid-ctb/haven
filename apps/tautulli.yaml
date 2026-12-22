@@ -1,0 +1,10 @@
+id: tautulli
+name: Tautulli
+summary: Shows who watches what on Plex
+category: media
+order: 73
+image: lscr.io/linuxserver/tautulli:latest
+web: {port: 8181}
+health: {path: /, timeout: 240}
+backup_exclude: [logs, cache]
+next_step: "Connect it to Plex with the address plex and port 32400."

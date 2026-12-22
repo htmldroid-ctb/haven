@@ -1,0 +1,36 @@
+id: deluge
+name: Deluge
+summary: A light torrent client with plugins
+category: download
+order: 12
+image: lscr.io/linuxserver/deluge:latest
+web: {port: 8112}
+health: {path: /, timeout: 120}
+torrent_port: true
+stop_seconds: 60
+folders: [torrents]
+mounts:
+  - {source: ., target: /data}
+files:
+  - path: core.conf
+    content: |
+      {
+          "file": 1,
+          "format": 1
+      }{
+          "daemon_port": 58846,
+          "allow_remote": false,
+          "download_location": "/data/torrents",
+          "enabled_plugins": ["Label"],
+          "listen_ports": [{{torrent_port}}, {{torrent_port}}],
+          "random_port": false,
+          "listen_random_port": null,
+          "upnp": false,
+          "natpmp": false
+      }
+login: {password: deluge, note: "Change it under Preferences > Interface. Then change it in Sonarr and Radarr too."}
+connect:
+  kind: download
+  implementation: Deluge
+  fields: {password: deluge}
+backup_exclude: [deluged.log, web.log]

@@ -1,14 +1,18 @@
 id: radarr
 name: Radarr
 summary: Finds films and keeps your library up to date
+category: automation
+starter: true
 order: 30
 image: lscr.io/linuxserver/radarr:latest
 web: {port: 7878}
 health: {path: /ping, timeout: 180}
-folders: [media/movies, torrents/movies]
+folders: [media/movies, torrents/movies, usenet]
 mounts:
   # One shared folder, so finished downloads are hard-linked instead of copied.
   - {source: ., target: /data}
+  # Where NZBGet reports its finished downloads.
+  - {source: usenet, target: /downloads}
 api_key: {file: config.xml}
 files:
   - path: config.xml

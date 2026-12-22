@@ -1,0 +1,17 @@
+id: terminal
+name: Web terminal
+summary: A command line for your server in the browser. Replaces Shell In A Box
+category: server
+order: 125
+aliases: [shellinabox]
+image: wettyoss/wetty:latest
+web: {port: 3000}
+health: {path: /, timeout: 120}
+host_access: true
+env:
+  BASE: /
+  SSHHOST: host.docker.internal
+  SSHAUTH: password
+ask:
+  - {env: SSHPORT, label: SSH port of this server, default: "22", pattern: "[0-9]{1,5}"}
+login: {note: "Sign in with the same user name and password as over SSH. This only works if your server accepts passwords for SSH."}

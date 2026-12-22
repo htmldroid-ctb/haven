@@ -1,0 +1,14 @@
+id: pyload
+name: pyLoad
+summary: Downloads from file hosts. Replaces Rapidleech
+category: download
+order: 30
+aliases: [rapidleech]
+image: lscr.io/linuxserver/pyload-ng:latest
+web: {port: 8000}
+health: {path: /, timeout: 180}
+folders: [downloads]
+mounts:
+  - {source: downloads, target: /downloads}
+login: {user: pyload, password: pyload, note: Change it after the first sign-in.}
+backup_exclude: [logs]

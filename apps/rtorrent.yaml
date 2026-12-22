@@ -1,0 +1,60 @@
+id: rtorrent
+name: rTorrent and ruTorrent
+summary: The classic seedbox client, with the ruTorrent web page
+category: download
+order: 11
+aliases: [rutorrent]
+image: crazymax/rtorrent-rutorrent:latest
+web: {port: 8080}
+health: {path: /, timeout: 180}
+# This image keeps its settings in /data, so the shared torrents folder is mounted
+# inside it. That way rTorrent, Sonarr and Radarr all see /data/torrents.
+config_path: /data
+torrent_port: true
+stop_seconds: 60
+env:
+  RT_INC_PORT: "{{torrent_port}}"
+  RT_DHT_PORT: "{{torrent_port}}"
+  RU_PUBLIC_URL: "{{url}}"
+  UPLOAD_MAX_SIZE: 64M
+folders: [torrents]
+mounts:
+  - {source: torrents, target: /data/torrents}
+  - {source: torrents, target: /downloads}
+files:
+  - path: rtorrent/.rtorrent.rc
+    content: |
+      # Your rTorrent settings. Restart rTorrent in Haven after changing them.
+      directory.default.set = /data/torrents
+
+      # Peers and upload slots
+      throttle.min_peers.normal.set = 1
+      throttle.max_peers.normal.set = 100
+      throttle.min_peers.seed.set = 1
+      throttle.max_peers.seed.set = 50
+      throttle.max_uploads.set = 15
+
+      # Speed limits in KiB per second, 0 is unlimited
+      throttle.global_down.max_rate.set_kb = 0
+      throttle.global_up.max_rate.set_kb = 0
+
+      # DHT and peer exchange never apply to private torrents
+      dht.mode.set = auto
+      protocol.pex.set = yes
+
+      pieces.hash.on_completion.set = yes
+      protocol.encryption.set = allow_incoming,try_outgoing,enable_retry
+      system.umask.set = 0002
+
+      # Torrent files dropped into the watch folder start by themselves
+      directory.watch.added = (cat,(cfg.watch)), load.start
+      schedule = untied_directory, 5, 5, (cat,"stop_untied=",(cfg.watch),"*.torrent")
+
+      # Stop before the disk is full
+      schedule = monitor_diskspace, 15, 60, ((close_low_diskspace,1000M))
+connect:
+  kind: download
+  implementation: RTorrent
+  port: 8000
+  fields: {urlBase: RPC2}
+backup_exclude: [torrents, rtorrent/log, geoip]

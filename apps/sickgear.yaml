@@ -1,0 +1,13 @@
+id: sickgear
+name: SickGear
+summary: Finds TV shows. An alternative to Sonarr
+category: automation
+order: 51
+image: lscr.io/linuxserver/sickgear:latest
+web: {port: 8081}
+health: {path: /, timeout: 240}
+folders: [media/tv, torrents]
+mounts:
+  - {source: ., target: /data}
+backup_exclude: [Logs, cache]
+next_step: "Use /data/media/tv as the show folder and /data/torrents for downloads."

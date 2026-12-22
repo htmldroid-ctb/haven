@@ -1,0 +1,19 @@
+id: navidrome
+name: Navidrome
+summary: Your own music streaming service
+category: media
+order: 65
+image: deluan/navidrome:latest
+web: {port: 4533}
+health: {path: /ping, timeout: 180}
+config_path: /data
+user: true
+env:
+  ND_BASEURL: "{{url}}"
+  ND_ENABLEINSIGHTSCOLLECTOR: "false"
+folders: [media/music]
+mounts:
+  - {source: media/music, target: /music, read_only: true}
+own_login: {ready_path: /app/, ready_text: 'firstTime\W+false'}
+backup_exclude: [cache]
+next_step: Open it once to create your account. Music comes from /data/media/music on the server.

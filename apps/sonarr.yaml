@@ -1,14 +1,18 @@
 id: sonarr
 name: Sonarr
 summary: Finds TV shows and keeps your library up to date
+category: automation
+starter: true
 order: 20
 image: lscr.io/linuxserver/sonarr:latest
 web: {port: 8989}
 health: {path: /ping, timeout: 180}
-folders: [media/tv, torrents/tv]
+folders: [media/tv, torrents/tv, usenet]
 mounts:
   # One shared folder, so finished downloads are hard-linked instead of copied.
   - {source: ., target: /data}
+  # Where NZBGet reports its finished downloads.
+  - {source: usenet, target: /downloads}
 api_key: {file: config.xml}
 files:
   - path: config.xml

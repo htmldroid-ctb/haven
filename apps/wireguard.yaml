@@ -1,0 +1,22 @@
+id: wireguard
+name: WireGuard
+summary: A VPN to browse through your server
+category: server
+order: 127
+aliases: [wg-easy]
+image: ghcr.io/wg-easy/wg-easy:15
+web: {port: 51821}
+health: {path: /, timeout: 180}
+config_path: /etc/wireguard
+network_admin: true
+public_ports: [{port: 51820, protocols: [udp], label: VPN}]
+env:
+  DISABLE_IPV6: "true"
+  INIT_ENABLED: "true"
+  INIT_USERNAME: haven
+  INIT_PASSWORD: "{{password}}"
+  INIT_HOST: "{{host}}"
+  INIT_PORT: "51820"
+  INIT_DNS: 1.1.1.1,9.9.9.9
+login: {user: haven, password: "{{password}}"}
+next_step: The login is under Manage. Add a client for each device and scan its QR code with the WireGuard app.

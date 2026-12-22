@@ -19,7 +19,7 @@ from .engine import Engine
 MAX_REQUEST = 64 * 1024
 JOB_ACTIONS = {
     # action: (needs an app, {option: type}, root only)
-    "install": (True, {}, False),
+    "install": (True, {"answers": dict}, False),
     "remove": (True, {"delete_settings": bool}, False),
     "start": (True, {}, False),
     "stop": (True, {}, False),
@@ -42,6 +42,10 @@ def handle(engine, request, is_root):
         raise HavenError("app must be a name")
     if action == "overview":
         return engine.overview()
+    if app is not None:
+        app = engine.real_id(app)
+    if action == "login_details":
+        return engine.login_details(app)
     if action == "logs":
         return engine.app_logs(app, request.get("lines", 300))
     if action == "job":

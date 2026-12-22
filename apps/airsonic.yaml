@@ -1,0 +1,21 @@
+id: airsonic
+name: Airsonic
+summary: Streams your music to the browser and phone apps
+category: media
+order: 66
+image: lscr.io/linuxserver/airsonic-advanced:latest
+web: {port: 4040}
+health: {path: /, timeout: 240}
+folders: [media/music, media/podcasts, media/playlists]
+mounts:
+  - {source: media/music, target: /music, read_only: true}
+  - {source: media/podcasts, target: /podcasts}
+  - {source: media/playlists, target: /playlists}
+env:
+  JAVA_OPTS: "-Dserver.forward-headers-strategy=native"
+login: {user: admin, password: admin, note: Change it after the first sign-in.}
+# Phone apps may only connect once the standard password has been changed.
+own_login:
+  ready_path: /rest/ping?u=admin&p=admin&v=1.15.0&c=haven
+  ready_text: status="failed"
+next_step: "Change the password first, then choose /music as the media folder."

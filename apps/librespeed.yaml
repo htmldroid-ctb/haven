@@ -1,0 +1,10 @@
+id: librespeed
+name: LibreSpeed
+summary: Measures the speed between you and your server
+category: server
+order: 120
+image: lscr.io/linuxserver/librespeed:latest
+web: {port: 80}
+health: {path: /, timeout: 120}
+env:
+  PASSWORD: "{{password}}"

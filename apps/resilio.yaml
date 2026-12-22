@@ -1,0 +1,15 @@
+id: resilio
+name: Resilio Sync
+summary: Syncs folders between devices. Formerly BitTorrent Sync
+category: files
+order: 103
+aliases: [btsync, resilio-sync]
+image: lscr.io/linuxserver/resilio-sync:latest
+web: {port: 8888}
+health: {path: /gui/, timeout: 120}
+open_path: /gui/
+public_ports: [{port: 55555, protocols: [tcp, udp], label: Sync}]
+folders: [sync]
+mounts:
+  - {source: sync, target: /sync}
+  - {source: ., target: /data}

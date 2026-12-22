@@ -1,4 +1,5 @@
 """Haven's own database: what is installed, which exact version, and job history."""
+import json
 import sqlite3
 import threading
 import time
@@ -17,6 +18,12 @@ CREATE TABLE IF NOT EXISTS apps (
     updated_at REAL
 );
 CREATE TABLE IF NOT EXISTS keys (app TEXT PRIMARY KEY, api_key TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS details (   -- like keys, these outlive a removed app
+    app TEXT PRIMARY KEY,
+    password TEXT,                 -- made by Haven for the app's own login
+    answers TEXT NOT NULL DEFAULT '{}',  -- what the owner filled in at install
+    side_port INTEGER
+);
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     action TEXT NOT NULL,
@@ -77,6 +84,23 @@ class State:
     def set_key(self, app_id, api_key):
         self.run("INSERT INTO keys VALUES (?, ?) ON CONFLICT(app) DO UPDATE"
                  " SET api_key=excluded.api_key", app_id, api_key)
+
+    def details(self, app_id):
+        rows = self.query("SELECT * FROM details WHERE app=?", app_id)
+        found = rows[0] if rows else {"password": None, "answers": "{}", "side_port": None}
+        return {**found, "answers": json.loads(found["answers"])}
+
+    def set_details(self, app_id, **values):
+        if "answers" in values:
+            values["answers"] = json.dumps(values["answers"])
+        with self.lock:
+            self.run("INSERT OR IGNORE INTO details (app) VALUES (?)", app_id)
+            columns = ", ".join(f"{name}=?" for name in values)
+            self.run(f"UPDATE details SET {columns} WHERE app=?", *values.values(), app_id)
+
+    def drop_details(self, app_id):
+        self.run("DELETE FROM details WHERE app=?", app_id)
+        self.run("DELETE FROM keys WHERE app=?", app_id)
 
     # jobs
     def add_job(self, action, app_id, title):

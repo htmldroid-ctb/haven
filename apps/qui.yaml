@@ -1,0 +1,19 @@
+id: qui
+name: qui
+summary: A fast qBittorrent page from the makers of autobrr
+category: download
+order: 15
+image: ghcr.io/autobrr/qui:latest
+web: {port: 7476}
+health: {path: /health, timeout: 120}
+needs: [qbittorrent]
+env:
+  # The Haven login already protects this page.
+  QUI__AUTH_DISABLED: "true"
+  QUI__I_ACKNOWLEDGE_THIS_IS_A_BAD_IDEA: "true"
+  QUI__AUTH_DISABLED_ALLOWED_CIDRS: "{{subnet}}"
+folders: [torrents]
+mounts:
+  - {source: ., target: /data}
+backup_exclude: [logs]
+next_step: "Add qBittorrent with the address http://qbittorrent:8080. Leave the user name and password empty."

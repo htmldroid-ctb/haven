@@ -1,0 +1,10 @@
+id: duckdns
+name: DuckDNS
+summary: Points a free duckdns.org name at your server
+category: server
+order: 128
+image: lscr.io/linuxserver/duckdns:latest
+no_web: true
+ask:
+  - {env: SUBDOMAINS, label: Your DuckDNS name, help: "Only the first part, without .duckdns.org", pattern: "[A-Za-z0-9-]+(,[A-Za-z0-9-]+)*"}
+  - {env: TOKEN, label: Your DuckDNS token, help: "Shown at the top of duckdns.org after you sign in", pattern: "[A-Za-z0-9-]{20,60}"}

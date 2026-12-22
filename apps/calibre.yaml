@@ -1,0 +1,15 @@
+id: calibre
+name: Calibre
+summary: The full Calibre desktop for e-books, in your browser
+category: media
+order: 80
+aliases: [calibrecs]
+image: lscr.io/linuxserver/calibre:latest
+web: {port: 8181, scheme: https}
+health: {path: /, timeout: 300}
+shm_mb: 1024
+folders: [media/books]
+mounts:
+  - {source: media/books, target: /config/Calibre Library}
+backup_exclude: ["Calibre Library", .cache]
+next_step: "Keep the suggested folder /config/Calibre Library. Install Calibre-Web to read your books on other devices."

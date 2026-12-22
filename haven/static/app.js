@@ -6,6 +6,7 @@ let data = null;
 let stripJob = null;      // the job shown at the bottom of the page
 let hiddenJob = 0;        // the last failed job the owner has dismissed
 let dialogTimer = null;
+let search = "";          // what is typed in the app search box
 
 /* ---- helpers ---- */
 
@@ -126,15 +127,51 @@ function showRemove(app) {
       }, `Remove ${app.name}`)));
 }
 
+/** Installs an app, asking its questions first if it has any. */
+function install(app) {
+  if (app.needs.length) {
+    openDialog(`Install ${app.name}`, el("p", {}, `${app.name} works on top of ${app.needs.join(" and ")}. Install that first.`));
+    return;
+  }
+  if (!app.ask.length) { start(`apps/${app.id}/install`); return; }
+  const form = el("form", {},
+    app.ask.map((q) => el("label", {}, q.optional ? `${q.label} (optional)` : q.label,
+      q.help && el("span", { class: "help" }, q.help),
+      el("input", { type: "text", name: q.env, value: q.default, required: !q.optional, autocomplete: "off", spellcheck: "false" }))),
+    el("p", { class: "error", hidden: true, role: "alert" }),
+    el("button", { class: "main" }, `Install ${app.name}`));
+  handle(form, async () => {
+    const answers = Object.fromEntries(app.ask.map((q) => [q.env, form.elements[q.env].value.trim()]));
+    const { job } = await api(`apps/${app.id}/install`, { answers });
+    stripJob = job;
+    dialog.close();
+    await refresh();
+  });
+  openDialog(`Install ${app.name}`, form);
+}
+
+async function showLogin(app, target) {
+  try {
+    const login = await api(`apps/${app.id}/login`);
+    target.replaceChildren(
+      login.user || login.password ? el("dl", { class: "facts-list" },
+        login.user && [el("dt", {}, "User name"), el("dd", { class: "key" }, login.user)],
+        login.password && [el("dt", {}, "Password"), el("dd", { class: "key" }, login.password)]) : "",
+      login.note ? el("p", {}, login.note) : "");
+  } catch (error) { target.replaceChildren(el("p", { class: "error" }, error.message)); }
+}
+
 function manage(app) {
   const act = (label, action, body, kind) => el("button", {
     type: "button", class: kind, onclick: () => { dialog.close(); start(`apps/${app.id}/${action}`, body); },
   }, label);
   const running = app.state === "running";
+  const login = el("div", {}, el("button", { type: "button", onclick: () => showLogin(app, login) }, "Show login"));
   const facts = el("dl", { class: "facts-list" },
-    el("dt", {}, "Address"), el("dd", {}, el("a", { href: app.url, target: "_blank", rel: "noopener" }, app.url.replace("https://", ""))),
+    app.has_web && [el("dt", {}, "Address"), el("dd", {}, el("a", { href: app.open_url, target: "_blank", rel: "noopener" }, app.url.replace("https://", "")))],
     el("dt", {}, "Last changed"), el("dd", {}, when(app.updated_at)),
     el("dt", {}, "Version id"), el("dd", {}, app.version || "unknown"));
+  for (const port of app.ports) facts.append(el("dt", {}, port.label || "Open port"), el("dd", {}, `port ${port.port} (${port.protocols.join(" and ").toUpperCase()})`));
   if (app.torrent_port) facts.append(el("dt", {}, "Torrent port"), el("dd", {}, `${app.torrent_port} (TCP and UDP)`));
 
   openDialog(app.name, facts,
@@ -144,6 +181,10 @@ function manage(app) {
         running && act("Stop", "stop"),
         act("Update", "update"),
         el("button", { type: "button", onclick: () => showLogs(app) }, "Show log"))),
+    app.has_login && el("div", { class: "block" },
+      el("h3", {}, "First login"),
+      el("p", {}, `${app.name} has its own login as well. If you changed it in the app, your own password counts.`),
+      login),
     app.can_undo && el("div", { class: "block" },
       el("h3", {}, "Undo the last update"),
       el("p", {}, "Brings back the previous version and the settings it had then. Anything you changed in the app since the update is lost."),
@@ -190,10 +231,10 @@ function appRow(app) {
     el("span", { class: `state ${kind}` }, label),
     el("div", { class: "acts" },
       failed
-        ? [el("button", { type: "button", class: "main", onclick: () => start(`apps/${app.id}/install`) }, "Try again"),
+        ? [el("button", { type: "button", class: "main", onclick: () => install({ ...app, needs: [] }) }, "Try again"),
            el("button", { type: "button", onclick: () => showRemove(app) }, "Remove")]
         : [el("button", { type: "button", disabled: busy, onclick: () => manage(app) }, "Manage"),
-           app.state === "running" && !busy && el("a", { class: "button main", href: app.url, target: "_blank", rel: "noopener" }, "Open")]),
+           app.has_web && app.state === "running" && !busy && el("a", { class: "button main", href: app.open_url, target: "_blank", rel: "noopener" }, "Open")]),
     app.next_step && !busy && !failed && !noted().includes(app.id) && el("div", { class: "note" },
       el("span", {}, app.next_step),
       el("button", { type: "button", class: "plain", onclick: () => dismiss(app.id) }, "Done")));
@@ -216,15 +257,30 @@ const pages = {
         el("ul", { class: "rows" }, mine.map(appRow))));
     }
     if (rest.length) {
-      const all = async () => { for (const app of rest) await start(`apps/${app.id}/install`); };
-      parts.push(el("section", {},
-        el("div", { class: "head" }, el("h2", {}, mine.length ? "Add an app" : "Start with these"),
-          rest.length > 1 && el("button", { type: "button", class: mine.length ? "" : "main", onclick: all },
-            mine.length ? "Install the rest" : "Install all and connect them")),
-        el("ul", { class: "rows" }, rest.map((app) => el("li", { class: "row two" },
-          el("div", {}, el("h3", {}, app.name),
-            el("p", { class: "soft" }, app.summary, app.has_settings ? ". Your earlier settings are still here." : "")),
-          el("div", { class: "acts" }, el("button", { type: "button", onclick: () => start(`apps/${app.id}/install`) }, "Install")))))));
+      const starters = rest.filter((a) => a.starter);
+      if (starters.length > 1) {
+        const all = async () => { for (const app of starters) await start(`apps/${app.id}/install`); };
+        const names = starters.map((a) => a.name);
+        parts.push(el("section", { class: "starter" },
+          el("div", {}, el("h2", {}, mine.length ? "Complete the basic set" : "Start with the basic set"),
+            el("p", {}, `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}, connected to each other.`)),
+          el("button", { type: "button", class: "main", onclick: all }, `Install all ${starters.length}`)));
+      }
+      const list = el("div", {});
+      const show = () => {
+        const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+        const found = rest.filter((a) => words.every((w) => [a.id, a.name, a.summary, a.category, ...a.aliases].join(" ").toLowerCase().includes(w)));
+        const groups = data.categories.map((name) => [name, found.filter((a) => a.category === name)]).filter(([, apps]) => apps.length);
+        list.replaceChildren(...(groups.length ? groups.map(([name, apps]) => el("div", { class: "group" },
+          el("h3", {}, name),
+          el("ul", { class: "rows" }, apps.map((app) => el("li", { class: "row two" },
+            el("div", {}, el("h4", {}, app.name),
+              el("p", { class: "soft" }, app.summary, app.needs.length ? `. Needs ${app.needs.join(" and ")}.` : "", app.has_settings ? ". Your earlier settings are still here." : "")),
+            el("div", { class: "acts" }, el("button", { type: "button", "aria-label": `Install ${app.name}`, onclick: () => install(app) }, "Install"))))))) : [el("p", {}, `No app matches "${search}".`)]));
+      };
+      const box = el("input", { type: "search", id: "search", value: search, placeholder: "Search by name or purpose", "aria-label": "Search apps", oninput: (event) => { search = event.target.value; show(); } });
+      show();
+      parts.push(el("section", {}, el("div", { class: "head" }, el("h2", {}, "Add an app"), box), list));
     }
     return parts;
   },
@@ -404,7 +460,9 @@ function render(force = false) {
     : JSON.stringify([data.apps, data.jobs, data.proxy, data.problems]));
   if (!force && fingerprint === lastView) return;
   lastView = fingerprint;
+  const typing = document.activeElement && document.activeElement.id === "search" ? document.activeElement.selectionStart : null;
   view.replaceChildren(...[pages[name]()].flat());
+  if (typing !== null && $("search")) { $("search").focus(); $("search").setSelectionRange(typing, typing); }
 }
 
 async function refresh(force = false) {

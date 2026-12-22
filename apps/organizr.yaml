@@ -1,0 +1,9 @@
+id: organizr
+name: Organizr
+summary: One page with tabs for all your apps
+category: server
+order: 90
+image: ghcr.io/organizr/organizr:latest
+web: {port: 80}
+health: {path: /, timeout: 240}
+next_step: "Choose /config/www/db as the database location in the setup."

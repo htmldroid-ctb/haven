@@ -1,9 +1,11 @@
 """Everything Haven does to the server. Only the root agent runs this code."""
+import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -40,6 +42,13 @@ class Engine:
     def manifests(self):
         return manifests.load_all(reserved=(self.settings["panel_name"],))
 
+    def real_id(self, name):
+        """Accepts Swizzin's names too, so `rutorrent` finds rTorrent."""
+        found, _ = self.manifests()
+        if name in found or self.state.app(name):
+            return name
+        return next((i for i, m in found.items() if name in m["aliases"]), name)
+
     def manifest(self, app_id):
         found, _ = self.manifests()
         if app_id not in found:
@@ -65,7 +74,19 @@ class Engine:
                 "name": manifest.get("name", app_id),
                 "summary": manifest.get("summary", ""),
                 "custom": manifest.get("custom", False),
-                "next_step": manifest.get("next_step", ""),
+                "next_step": self._fill(manifest["next_step"], manifest, {"id": app_id})
+                if manifest else "",
+                "category": manifests.CATEGORIES[manifest.get("category", "custom")],
+                "aliases": manifest.get("aliases", []),
+                "starter": manifest.get("starter", False),
+                "ask": [] if app else [
+                    {k: q[k] for k in ("env", "label", "help", "default", "optional")}
+                    for q in manifest.get("ask", [])],
+                "needs": [known[n]["name"] for n in manifest.get("needs", [])
+                          if n in known and n not in installed],
+                "has_web": bool(manifest.get("web", True)),
+                "has_login": bool(manifest.get("login")),
+                "ports": manifest.get("public_ports", []),
                 "can_be_direct": bool(manifest.get("own_login")),
                 "has_settings": (common.VAR / "config" / app_id).exists(),
                 "installed": bool(app),
@@ -77,6 +98,9 @@ class Engine:
                     state=container["state"] if container else "missing",
                     url=common.public_url(self.settings,
                                           f"{app_id}.{self.settings['domain']}"),
+                    open_url=common.public_url(
+                        self.settings, f"{app_id}.{self.settings['domain']}")
+                    + (self._fill(manifest["open_path"], manifest, app) if manifest else "/"),
                     direct=bool(app["direct"]),
                     torrent_port=app["torrent_port"],
                     updated_at=app["updated_at"] or app["installed_at"],
@@ -91,9 +115,19 @@ class Engine:
             "data_dir": self.settings["data_dir"],
             "proxy": running.get("haven-proxy", {}).get("state", "missing"),
             "apps": apps,
+            "categories": list(manifests.CATEGORIES.values()),
             "jobs": self.state.jobs(),
             "problems": problems,
         }
+
+    def login_details(self, app_id):
+        """The app's own first login. Only sent when the owner asks to see it."""
+        app, manifest = self.installed(app_id), self.manifest(app_id)
+        login = manifest["login"]
+        if not login:
+            raise HavenError(f"{manifest['name']} has no separate login.")
+        return {key: self._fill(str(login.get(key, "")), manifest, app)
+                for key in ("user", "password", "note")}
 
     def app_logs(self, app_id, lines=300):
         self.installed(app_id)
@@ -107,11 +141,18 @@ class Engine:
     def app_dir(self, app_id):
         return common.VAR / "apps" / app_id
 
-    def _base(self, app):
-        return f"http://127.0.0.1:{app['host_port']}"
+    def _base(self, app, manifest):
+        return f"{manifest['web']['scheme']}://127.0.0.1:{app['host_port']}"
+
+    def _get(self, app, manifest, path, timeout=15):
+        """Ask an app for a page the way the proxy does, under its public name."""
+        host = common.public_url(self.settings, f"{app['id']}.{self.settings['domain']}")
+        return http("GET", self._base(app, manifest) + path,
+                    headers={"Host": host.removeprefix("https://")}, timeout=timeout)
 
     def _free_port(self):
         used = {a["host_port"] for a in self.state.apps().values()}
+        used |= {r["side_port"] for r in self.state.query("SELECT side_port FROM details")}
         port = self.settings["first_app_port"]
         while port in used or not _port_is_free(port):
             port += 1
@@ -123,7 +164,7 @@ class Engine:
             if _port_is_free(port, "0.0.0.0"):
                 return port
 
-    def _data_folder(self, relative):
+    def _data_folder(self, relative, mode=0o775):
         """Create a folder under the data folder, owned by the apps' user."""
         base = Path(self.settings["data_dir"])
         base.mkdir(parents=True, exist_ok=True)
@@ -133,12 +174,13 @@ class Engine:
             if path.is_symlink():
                 continue  # the user pointed this at another disk; leave it be
             if not path.exists():
-                path.mkdir(mode=0o775)
+                path.mkdir(mode=mode)
                 os.chown(path, self.settings["uid"], self.settings["gid"])
-                os.chmod(path, 0o775)
+                os.chmod(path, mode)
 
     def _write_compose(self, manifest, app, image):
-        port, torrent_port = manifest["web"]["port"], app["torrent_port"]
+        torrent_port, details = app["torrent_port"], self.state.details(app["id"])
+        ids = f"{self.settings['uid']}:{self.settings['gid']}"
         env = {
             "PUID": str(self.settings["uid"]),
             "PGID": str(self.settings["gid"]),
@@ -147,30 +189,59 @@ class Engine:
         }
         for key, value in manifest["env"].items():
             env[key] = self._fill(value, manifest, app)
-        volumes = [f"{self.config_dir(app['id'])}:{manifest['config_path']}"]
+        for question in manifest["ask"]:
+            answer = details["answers"].get(question["env"], question["default"])
+            if answer:
+                env[question["env"]] = answer
+        volumes = [f"{self.config_dir(app['id']) / folder}:{target}"
+                   for folder, target in manifest["config_path"].items()]
         for mount in manifest["mounts"]:
             source = Path(self.settings["data_dir"]) / mount["source"]
             volumes.append(f"{source}:{mount['target']}"
                            + (":ro" if mount["read_only"] else ""))
-        ports = [f"127.0.0.1:{app['host_port']}:{port}"]
+        ports = []
+        if manifest["web"]:
+            ports.append(f"127.0.0.1:{app['host_port']}:{manifest['web']['port']}")
+        if manifest["side_port"] and details["side_port"]:
+            ports.append(f"127.0.0.1:{details['side_port']}:{manifest['side_port']['port']}")
         if torrent_port:
             ports += [f"{torrent_port}:{torrent_port}/tcp",
                       f"{torrent_port}:{torrent_port}/udp"]
+        for item in manifest["public_ports"]:
+            ports += [f"{item['port']}:{item['port']}/{p}" for p in item["protocols"]]
+        service = {
+            "image": image,
+            "container_name": f"haven-{app['id']}",
+            "hostname": app["id"],
+            "restart": "unless-stopped",
+            "stop_grace_period": f"{manifest['stop_seconds']}s",
+            "labels": {"haven.managed": "1"},
+            "environment": env,
+            "volumes": volumes,
+            "ports": ports,
+            "networks": {common.NETWORK: {"aliases": [app["id"]]}},
+            "logging": {"driver": "json-file",
+                        "options": {"max-size": "10m", "max-file": "3"}},
+        }
+        if manifest["user"]:
+            service["user"] = ids
+        if manifest["command"]:
+            service["command"] = [self._fill(part, manifest, app)
+                                  for part in manifest["command"]]
+        if manifest["shm_mb"]:
+            service["shm_size"] = f"{manifest['shm_mb']}m"
+        if manifest["host_access"]:
+            service["extra_hosts"] = ["host.docker.internal:host-gateway"]
+        if manifest["network_admin"]:
+            service["cap_add"] = ["NET_ADMIN"]
+            service["sysctls"] = {"net.ipv4.ip_forward": "1",
+                                  "net.ipv4.conf.all.src_valid_mark": "1"}
+        if manifest["host_monitor"]:
+            volumes += ["/proc:/host/proc:ro", "/sys:/host/sys:ro",
+                        "/etc/os-release:/host/etc/os-release:ro"]
         document = {
             "name": f"haven-{app['id']}",
-            "services": {app["id"]: {
-                "image": image,
-                "container_name": f"haven-{app['id']}",
-                "restart": "unless-stopped",
-                "stop_grace_period": f"{manifest['stop_seconds']}s",
-                "labels": {"haven.managed": "1"},
-                "environment": {k: v.replace("$", "$$") for k, v in env.items()},
-                "volumes": volumes,
-                "ports": ports,
-                "networks": {common.NETWORK: {"aliases": [app["id"]]}},
-                "logging": {"driver": "json-file",
-                            "options": {"max-size": "10m", "max-file": "3"}},
-            }},
+            "services": {app["id"]: _escape(service)},
             "networks": {common.NETWORK: {"external": True}},
         }
         folder = self.app_dir(app["id"])
@@ -179,29 +250,54 @@ class Engine:
                             yaml.safe_dump(document, sort_keys=False))
 
     def _fill(self, text, manifest, app):
-        values = {
-            "api_key": self.state.key(app["id"]) or "",
-            "torrent_port": str(app["torrent_port"] or ""),
-            "web_port": str(manifest["web"]["port"]),
-            "subnet": common.SUBNET,
-            "url": common.public_url(self.settings,
-                                     f"{app['id']}.{self.settings['domain']}"),
-        }
-        return re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m.group(1), m.group(0)), text)
+        host = f"{app['id']}.{self.settings['domain']}"
+
+        def value(name):
+            if name == "api_key":
+                return self.state.key(app["id"]) or ""
+            if name.startswith("password"):
+                password = self.state.details(app["id"])["password"] or ""
+                salt = hashlib.sha256(f"haven-salt:{password}".encode()).hexdigest()[:20]
+                return {"password": password, "password_salt": salt,
+                        "password_sha256": hashlib.sha256(
+                            (password + salt).encode()).hexdigest()}.get(name)
+            return {
+                "torrent_port": str(app.get("torrent_port") or ""),
+                "web_port": str(manifest["web"]["port"] if manifest["web"] else ""),
+                "subnet": common.SUBNET,
+                "host": host,
+                "domain": self.settings["domain"],
+                "url": common.public_url(self.settings, host),
+            }.get(name)
+
+        def swap(match):
+            found = value(match.group(1))
+            return match.group(0) if found is None else found
+
+        return re.sub(r"\{\{(\w+)\}\}", swap, text)
+
+    def _owner(self, manifest):
+        if manifest["owner"]:
+            return tuple(int(part) for part in manifest["owner"].split(":"))
+        return self.settings["uid"], self.settings["gid"]
 
     def _seed_settings(self, manifest, app):
         """Write first-run settings. Existing settings are never touched."""
-        folder = self.config_dir(app["id"])
-        if folder.exists() and any(folder.iterdir()):
-            return False
-        folder.mkdir(parents=True, exist_ok=True)
         if manifest["api_key"] and not self.state.key(app["id"]):
             self.state.set_key(app["id"], secrets.token_hex(16))
+        if "{{password" in json.dumps(manifest) \
+                and not self.state.details(app["id"])["password"]:
+            self.state.set_details(app["id"], password=_new_password())
+        folder, owner = self.config_dir(app["id"]), self._owner(manifest)
+        if folder.exists() and any(folder.iterdir()):
+            return False
+        for part in manifest["config_path"]:
+            (folder / part).mkdir(parents=True, exist_ok=True)
         for item in manifest["files"]:
             path = folder / item["path"]
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(self._fill(item["content"], manifest, app))
-        archive.chown_tree(folder, self.settings["uid"], self.settings["gid"])
+        archive.chown_tree(folder, *owner)
         os.chmod(folder, 0o750)
         return True
 
@@ -211,9 +307,10 @@ class Engine:
 
     def _wait_healthy(self, manifest, app, log):
         """An app counts as started only once its own web page answers."""
-        name, url = f"haven-{app['id']}", self._base(app) + manifest["health"]["path"]
+        name, path = f"haven-{app['id']}", manifest["health"]["path"]
         limit = manifest["health"]["timeout"]
-        log(f"Waiting for {manifest['name']} to answer (up to {limit} seconds)")
+        log(f"Waiting for {manifest['name']} to answer (up to {limit} seconds)"
+            if manifest["web"] else f"Checking that {manifest['name']} keeps running")
         start, answer, good = time.time(), "no answer yet", 0
         while time.time() - start < limit:
             info = dockerctl.containers().get(name)
@@ -222,15 +319,21 @@ class Engine:
             if info["restarts"] >= 3 or info["state"] in ("exited", "dead"):
                 raise HavenError(f"{manifest['name']} keeps crashing."
                                  + self._last_lines(name))
-            try:
-                status, _ = http("GET", url, timeout=5)
-                answer = f"it answered with error {status}"
-                good = good + 1 if status < 400 else 0
-                if good >= 2:  # twice in a row, so a crash loop is not mistaken for health
-                    log(f"{manifest['name']} is up")
+            if not manifest["web"]:
+                good = good + 1 if info["state"] == "running" and not info["restarts"] else 0
+                if good >= 8:
+                    log(f"{manifest['name']} is running")
                     return
-            except OSError:
-                answer, good = "it did not answer", 0
+            else:
+                try:
+                    status, _ = self._get(app, manifest, path, timeout=5)
+                    answer = f"it answered with error {status}"
+                    good = good + 1 if status < 400 else 0
+                    if good >= 2:  # twice in a row, so a crash loop is not mistaken for health
+                        log(f"{manifest['name']} is up")
+                        return
+                except OSError:
+                    answer, good = "it did not answer", 0
             time.sleep(1.5)
         raise HavenError(f"{manifest['name']} was not ready after {limit} seconds"
                          f" ({answer})." + self._last_lines(name))
@@ -247,7 +350,8 @@ class Engine:
 
     def _apply_proxy(self, log):
         known, _ = self.manifests()
-        live = {i: a for i, a in self.state.apps().items() if a["status"] != "installing"}
+        live = {i: {**a, "side_port": self.state.details(i)["side_port"]}
+                for i, a in self.state.apps().items() if a["status"] != "installing"}
         self.proxy.apply(live, known, log)
 
     def _check_space(self):
@@ -276,16 +380,49 @@ class Engine:
                     log(str(exc))
         log(f"Panel is at {common.public_url(self.settings, self.settings['panel_host'])}")
 
-    def do_install(self, log, app, image=None, wire=True):
+    def check_answers(self, manifest, answers):
+        """The answers to an app's questions, checked. Raises if one is missing."""
+        clean = {}
+        for question in manifest["ask"]:
+            value = str(answers.get(question["env"], question["default"])).strip()
+            if not value and not question["optional"]:
+                raise HavenError(f"{manifest['name']} needs: {question['label']}")
+            if value and ("\n" in value or "\r" in value or len(value) > 300
+                          or not re.fullmatch(question["pattern"], value)):
+                raise HavenError(f"That does not look right for: {question['label']}")
+            clean[question["env"]] = value
+        return clean
+
+    def _check_ports(self, manifest):
+        for item in manifest["public_ports"]:
+            if not _port_is_free(item["port"], "0.0.0.0"):
+                raise HavenError(f"{manifest['name']} needs port {item['port']}, and another"
+                                 " program on this server is using it.")
+
+    def do_install(self, log, app, image=None, wire=True, answers=None):
         manifest, row = self.manifest(app), self.state.app(app)
         if row and row["status"] not in ("installing", "failed"):
             log(f"{manifest['name']} is already installed.")
             return
         self._check_space()
+        known, _ = self.manifests()
+        for other in manifest["needs"]:
+            if not self.state.app(other):
+                name = known[other]["name"] if other in known else other
+                raise HavenError(f"{manifest['name']} works on top of {name}."
+                                 f" Install {name} first.")
+        kept = self.state.details(app)["answers"]
+        self.state.set_details(app, answers=self.check_answers(
+            manifest, {**kept, **(answers or {})}))
         dockerctl.ensure_network()
+        if row:
+            self._down(app)  # whatever a failed try left behind
+        self._check_ports(manifest)
         if not row:
             self.state.add_app(app, self._free_port(),
                                self._free_torrent_port() if manifest["torrent_port"] else None)
+        if manifest["side_port"] and not self.state.details(app)["side_port"]:
+            self.state.set_details(app, side_port=self._free_port())
         self.state.set_app(app, status="installing")
         row = self.state.app(app)
         try:
@@ -301,14 +438,25 @@ class Engine:
                 digest = dockerctl.pull(manifest["image"])
             for folder in manifest["folders"]:
                 self._data_folder(folder)
-            if not self._seed_settings(manifest, row):
+            for folder in manifest["private_folders"]:
+                self._data_folder(folder, 0o770)
+            if manifest["network_admin"]:
+                for module in ("wireguard", "iptable_nat"):  # built in on some servers
+                    if shutil.which("modprobe"):
+                        subprocess.run(["modprobe", module], capture_output=True, check=False)
+            fresh = self._seed_settings(manifest, row)
+            if not fresh:
                 log("Using the settings that were kept from before")
             self._write_compose(manifest, row, digest)
             self.state.set_app(app, image=digest)
             self._start(manifest, row, log)
+            if fresh and manifest["setup_command"]:
+                dockerctl.docker("exec", f"haven-{app}",
+                                 *(self._fill(part, manifest, row)
+                                   for part in manifest["setup_command"]))
             self.state.set_app(app, status="installed", updated_at=time.time())
             self._apply_proxy(log)
-        except HavenError:
+        except Exception:  # also the unexpected, or the app would look busy for ever
             self.state.set_app(app, status="failed")
             if (self.app_dir(app) / "compose.yaml").exists():
                 try:  # do not leave a crashing app restarting for ever
@@ -329,6 +477,7 @@ class Engine:
         if delete_settings:
             shutil.rmtree(self.config_dir(app), ignore_errors=True)
             shutil.rmtree(common.VAR / "snapshots" / app, ignore_errors=True)
+            self.state.drop_details(app)
             log("Deleted its settings")
         else:
             log("Kept its settings, so you can reinstall it later")
@@ -348,6 +497,7 @@ class Engine:
             return
         if verb == "restart":
             dockerctl.compose(folder, "stop")
+        self._write_compose(manifest, row, row["image"])  # picks up a changed definition
         self._start(manifest, row, log)
 
     def do_update(self, log, app):
@@ -367,7 +517,8 @@ class Engine:
         snapshot = (common.VAR / "snapshots" / app
                     / time.strftime("%Y%m%d-%H%M%S.tar.gz"))
         try:
-            archive.pack(self.config_dir(app), snapshot, manifest["backup_exclude"])
+            archive.pack(self.config_dir(app), snapshot, manifest["backup_exclude"],
+                         self.settings["data_dir"], manifest["data_files"])
         except (OSError, tarfile.TarError) as exc:
             if was_running:
                 dockerctl.compose(self.app_dir(app), "start")
@@ -400,7 +551,8 @@ class Engine:
         if not image or not snapshot.is_file():
             raise HavenError("There is no earlier version to go back to.")
         self._down(app)
-        self._restore_settings(app, snapshot, "config", manifest["backup_exclude"])
+        self._restore_settings(manifest, snapshot, "config", "data",
+                               manifest["backup_exclude"])
         if not dockerctl.has_image(image):
             dockerctl.pull(image)
         self._write_compose(manifest, row, image)
@@ -408,12 +560,22 @@ class Engine:
                            snapshot=None, updated_at=time.time())
         self._start(manifest, row, log)
 
-    def _restore_settings(self, app, archive_path, prefix, keep):
-        def fill(target):
+    def _restore_settings(self, manifest, archive_path, prefix, data_prefix, keep,
+                          old_ids=None):
+        def extract(part, target):
             with tarfile.open(archive_path, "r:gz") as tar:
-                archive.unpack(tar, prefix, target)
-        archive.replace_folder(self.config_dir(app), fill, self.settings["uid"],
-                               self.settings["gid"], keep)
+                return archive.unpack(tar, part, target)
+
+        uid, gid = self._owner(manifest)
+        archive.replace_folder(self.config_dir(manifest["id"]),
+                               lambda target: extract(prefix, target), uid, gid, keep, old_ids)
+        if manifest["data_files"]:
+            data_dir = Path(self.settings["data_dir"])
+            with tempfile.TemporaryDirectory(dir=common.VAR) as folder:
+                owners = extract(data_prefix, folder)
+                if owners:
+                    archive.restore_data_files(folder, data_dir, manifest["data_files"],
+                                               owners, uid, gid, old_ids)
 
     def do_undo_update(self, log, app):
         manifest, row = self.manifest(app), self.installed(app)
@@ -443,12 +605,7 @@ class Engine:
                 raise HavenError(f"{manifest['name']} has no login of its own, so it"
                                  " has to stay behind the Haven login.")
             if own.get("ready_path"):
-                try:
-                    status, text = http("GET", self._base(row) + own["ready_path"])
-                    ready = status == 200 and json.loads(text).get(own["ready_key"]) is True
-                except (OSError, ValueError, AttributeError):
-                    ready = False
-                if not ready:
+                if not self._claimed(row, manifest):
                     raise HavenError(f"Open {manifest['name']} and create its admin account"
                                      " first. Until then anyone could claim it.")
         self.state.set_app(app, direct=int(bool(on)))
@@ -459,6 +616,24 @@ class Engine:
             raise
         log(f"{manifest['name']} is now open to its own apps, using its own login" if on
             else f"{manifest['name']} is behind the Haven login again")
+
+    def _claimed(self, row, manifest):
+        """Whether the app has an owner yet, going by one page that changes once it has."""
+        own = manifest["own_login"]
+        try:
+            status, text = self._get(row, manifest, own["ready_path"])
+        except OSError:
+            return False
+        if "ready_status" in own:
+            return status == own["ready_status"]
+        if status != 200:
+            return False
+        if "ready_text" in own:
+            return re.search(own["ready_text"], text) is not None
+        try:
+            return json.loads(text).get(own["ready_key"]) is True
+        except (ValueError, AttributeError):
+            return False
 
     def do_connect(self, log, quiet=False):
         known, _ = self.manifests()
@@ -476,8 +651,10 @@ class Engine:
                 if current and current != key:
                     self.state.set_key(app_id, current)
                 key = current or key
-            apps.append({"id": app_id, "name": manifest["name"], "base": self._base(row),
+            apps.append({"id": app_id, "name": manifest["name"],
+                         "base": self._base(row, manifest),
                          "port": manifest["web"]["port"], "key": key,
+                         "password": self.state.details(app_id)["password"],
                          "connect": manifest["connect"]})
         problems = connect.connect_all(apps, log)
         if problems and not quiet:
@@ -497,7 +674,8 @@ class Engine:
         partial = target.with_name(name + ".part")
         running = dockerctl.containers()
         info = {"format": 1, "haven": __version__, "created": time.time(),
-                "domain": self.settings["domain"], "apps": {}}
+                "domain": self.settings["domain"], "uid": self.settings["uid"],
+                "gid": self.settings["gid"], "apps": {}}
         try:
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "wb") as raw, \
@@ -506,7 +684,9 @@ class Engine:
                     manifest = known[app_id]
                     info["apps"][app_id] = {
                         "image": row["image"], "torrent_port": row["torrent_port"],
-                        "direct": row["direct"], "api_key": self.state.key(app_id)}
+                        "direct": row["direct"], "api_key": self.state.key(app_id),
+                        "password": self.state.details(app_id)["password"],
+                        "answers": self.state.details(app_id)["answers"]}
                     # A stopped app cannot change its database halfway through the copy.
                     active = running.get(f"haven-{app_id}", {}).get("state") == "running"
                     log(f"Copying {manifest['name']}")
@@ -515,6 +695,8 @@ class Engine:
                     try:
                         archive.add_tree(tar, self.config_dir(app_id), f"config/{app_id}",
                                          manifest["backup_exclude"])
+                        archive.add_data_files(tar, self.settings["data_dir"],
+                                               manifest["data_files"], f"data/{app_id}")
                     finally:
                         if active:
                             dockerctl.compose(self.app_dir(app_id), "start")
@@ -553,14 +735,26 @@ class Engine:
                     shutil.copyfile(item, common.CUSTOM_APPS / item.name)
                     log(f"Added your app definition {item.name}")
         failed = []
-        for app_id, saved in info["apps"].items():
+        old_ids = (info.get("uid"), info.get("gid"))
+        if None in old_ids:  # made by version 0.1.0, which did not write this down
+            with tarfile.open(path, "r:gz") as tar:
+                first = next((m for m in tar if m.name.startswith("config/")), None)
+                old_ids = (first.uid, first.gid) if first else None
+        # Apps that others build on go first.
+        known, _ = self.manifests()
+        order = sorted(info["apps"], key=lambda i: len(known[i]["needs"]) if i in known else 0)
+        for app_id in order:
+            saved = info["apps"][app_id]
             try:
                 manifest = self.manifest(app_id)
                 log(f"Restoring {manifest['name']}")
                 if self.state.app(app_id):
                     self._down(app_id)
                     self.state.drop_app(app_id)
-                self._restore_settings(app_id, path, f"config/{app_id}", ())
+                self._restore_settings(manifest, path, f"config/{app_id}", f"data/{app_id}",
+                                       (), old_ids)
+                self.state.set_details(app_id, password=saved.get("password"),
+                                       answers=saved.get("answers") or {})
                 if saved.get("api_key"):
                     self.state.set_key(app_id, saved["api_key"])
                 torrent_port = saved.get("torrent_port")
@@ -615,9 +809,14 @@ class Engine:
         name = None
         if app is not None:
             known, _ = self.manifests()
+            app = self.real_id(app)
             if app not in known and not self.state.app(app):
                 raise HavenError(f"There is no app called {app!r}.")
             name = known.get(app, {}).get("name", app)
+            if action == "install" and app in known and not self.state.app(app):
+                # Say what is missing right away instead of in a failed job.
+                kept = self.state.details(app)["answers"]
+                self.check_answers(known[app], {**kept, **(options.get("answers") or {})})
         with self.state.lock:
             for job in self.state.query(
                     "SELECT id, action, app FROM jobs WHERE status IN ('queued','running')"):
@@ -674,6 +873,20 @@ class Engine:
                 log(f"Unexpected error: {type(exc).__name__}: {exc}")
                 self.state.set_job(job["id"], status="failed", ended_at=time.time(),
                                    error=f"Unexpected error: {type(exc).__name__}: {exc}")
+
+
+def _new_password():
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(20))
+
+
+def _escape(value):
+    """Docker Compose reads $NAME as a variable, so double every dollar sign."""
+    if isinstance(value, dict):
+        return {k: _escape(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_escape(v) for v in value]
+    return value.replace("$", "$$") if isinstance(value, str) else value
 
 
 def _port_is_free(port, host="127.0.0.1"):

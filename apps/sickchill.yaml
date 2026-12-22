@@ -1,0 +1,16 @@
+id: sickchill
+name: SickChill
+summary: Finds TV shows. An alternative to Sonarr
+category: automation
+order: 52
+image: sickchill/sickchill:latest
+web: {port: 8081}
+health: {path: /, timeout: 240}
+config_path: /data
+user: true
+folders: [media/tv, torrents]
+mounts:
+  - {source: media/tv, target: /tv}
+  - {source: torrents, target: /downloads}
+backup_exclude: [Logs, cache]
+next_step: "Use /tv as the show folder and /downloads for downloads."

@@ -1,0 +1,47 @@
+id: znc
+name: ZNC
+summary: Keeps you connected to IRC while your chat app is closed
+category: chat
+order: 111
+image: lscr.io/linuxserver/znc:latest
+web: {port: 6501}
+health: {path: /, timeout: 180}
+# Chat apps connect here. This port is encrypted and always asks for the password.
+public_ports: [{port: 6697, protocols: [tcp], label: Chat apps (IRC with SSL)}]
+files:
+  - path: configs/znc.conf
+    content: |
+      Version = 1.9.1
+      LoadModule = webadmin
+      LoadModule = corecaps
+
+      <Listener web>
+              AllowIRC = false
+              AllowWeb = true
+              IPv4 = true
+              IPv6 = false
+              Port = 6501
+              SSL = false
+              URIPrefix = /
+      </Listener>
+
+      <Listener chat>
+              AllowIRC = true
+              AllowWeb = false
+              IPv4 = true
+              IPv6 = false
+              Port = 6697
+              SSL = true
+              URIPrefix = /
+      </Listener>
+
+      <User haven>
+              Admin = true
+              Nick = haven
+              <Pass password>
+                      Method = SHA256
+                      Hash = {{password_sha256}}
+                      Salt = {{password_salt}}
+              </Pass>
+      </User>
+login: {user: haven, password: "{{password}}", note: "Chat apps use {{host}}, port 6697 with SSL."}
