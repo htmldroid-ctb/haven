@@ -1,0 +1,31 @@
+id: sonarr
+name: Sonarr
+summary: Finds TV shows and keeps your library up to date
+order: 20
+image: lscr.io/linuxserver/sonarr:latest
+web: {port: 8989}
+health: {path: /ping, timeout: 180}
+folders: [media/tv, torrents/tv]
+mounts:
+  # One shared folder, so finished downloads are hard-linked instead of copied.
+  - {source: ., target: /data}
+api_key: {file: config.xml}
+files:
+  - path: config.xml
+    content: |
+      <Config>
+        <BindAddress>*</BindAddress>
+        <Port>8989</Port>
+        <ApiKey>{{api_key}}</ApiKey>
+        <AuthenticationMethod>External</AuthenticationMethod>
+        <AuthenticationRequired>Enabled</AuthenticationRequired>
+        <LogLevel>info</LogLevel>
+      </Config>
+connect:
+  kind: library
+  api: /api/v3
+  root_folder: /data/media/tv
+  category: tv
+  category_field: tvCategory
+  prowlarr_app: Sonarr
+backup_exclude: [logs, MediaCover, Backups]

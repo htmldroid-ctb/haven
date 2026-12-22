@@ -1,0 +1,22 @@
+id: prowlarr
+name: Prowlarr
+summary: Manages your indexers and shares them with Sonarr and Radarr
+order: 40
+image: lscr.io/linuxserver/prowlarr:latest
+web: {port: 9696}
+health: {path: /ping, timeout: 180}
+api_key: {file: config.xml}
+files:
+  - path: config.xml
+    content: |
+      <Config>
+        <BindAddress>*</BindAddress>
+        <Port>9696</Port>
+        <ApiKey>{{api_key}}</ApiKey>
+        <AuthenticationMethod>External</AuthenticationMethod>
+        <AuthenticationRequired>Enabled</AuthenticationRequired>
+        <LogLevel>info</LogLevel>
+      </Config>
+connect: {kind: indexers, api: /api/v1}
+backup_exclude: [logs, Backups]
+next_step: Add your indexers here. Sonarr and Radarr pick them up by themselves.

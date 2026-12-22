@@ -1,0 +1,19 @@
+id: jellyfin
+name: Jellyfin
+summary: Streams your library to your phone, TV and browser
+order: 50
+image: lscr.io/linuxserver/jellyfin:latest
+web: {port: 8096}
+health: {path: /health, timeout: 240}
+env:
+  JELLYFIN_PublishedServerUrl: "{{url}}"
+folders: [media/tv, media/movies]
+mounts:
+  - {source: media, target: /data/media, read_only: true}
+# Jellyfin has its own accounts, so it may be opened to phone and TV apps, but
+# only after its admin account exists.
+own_login:
+  ready_path: /System/Info/Public
+  ready_key: StartupWizardCompleted
+backup_exclude: [cache, log, data/transcodes]
+next_step: Open it once to create your account, then add /data/media/tv and /data/media/movies as libraries.

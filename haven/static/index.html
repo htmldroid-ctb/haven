@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Haven</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="wrap top">
+    <h1 class="mark">Haven</h1>
+    <span class="soft" id="domain"></span>
+    <nav aria-label="Main">
+      <a href="#apps">Apps</a>
+      <a href="#activity">Activity</a>
+      <a href="#backups">Backups</a>
+      <a href="#account">Account</a>
+    </nav>
+  </header>
+
+  <div class="profile" id="profile">
+    <svg viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="Traffic over the last hour">
+      <path class="p-land" id="land"/>
+      <path class="p-water" id="water"/>
+      <path class="p-datum" d="M0 100H1000"/>
+    </svg>
+    <div class="flow up"><div class="wrap"><strong id="up">0 B/s</strong><span>going out</span><span class="scale" id="scale"></span></div></div>
+    <div class="flow down"><div class="wrap"><strong id="down">0 B/s</strong><span>coming in</span><span class="scale" id="span"></span></div></div>
+  </div>
+
+  <dl class="wrap facts" id="facts"></dl>
+
+  <main class="wrap" id="view"></main>
+
+  <div class="strip" id="strip" role="status" hidden>
+    <div class="wrap"><strong></strong><span class="line"></span><button type="button">Show log</button></div>
+  </div>
+  <dialog id="dialog"></dialog>
+  <noscript><p class="wrap">Haven needs JavaScript.</p></noscript>
+  <script src="/static/app.js"></script>
+</body>
+</html>

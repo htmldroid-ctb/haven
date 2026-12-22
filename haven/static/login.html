@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in to Haven</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="gate">
+  <main>
+    <h1>Haven</h1>
+    <form id="login">
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required autofocus>
+      </label>
+      <label id="code" hidden>Code from your authenticator app
+        <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+      </label>
+      <p class="error" id="error" role="alert" hidden></p>
+      <button class="main">Sign in</button>
+    </form>
+  </main>
+  <svg viewBox="0 0 1200 260" preserveAspectRatio="none" aria-hidden="true">
+    <path class="p-land" d="M0 130V96L70 88 130 62 210 70 290 34 370 52 430 90 520 100 600 128 700 122 790 96 880 84 960 46 1050 58 1120 86 1200 78V130Z"/>
+    <path class="p-water" d="M0 130V168L90 176 170 206 260 198 350 232 460 222 560 176 640 162 720 186 820 226 930 236 1040 208 1130 214 1200 190V130Z"/>
+    <path class="p-datum" d="M0 130H1200"/>
+  </svg>
+  <script src="/static/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+[Unit]
+Description=Haven dashboard
+After=haven-agent.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m haven.web
+WorkingDirectory=/opt/haven
+Environment=PYTHONDONTWRITEBYTECODE=1
+User=haven-web
+Group=haven-web
+Restart=on-failure
+RestartSec=3
+StateDirectory=haven-web
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

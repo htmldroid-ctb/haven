@@ -1,0 +1,40 @@
+id: qbittorrent
+name: qBittorrent
+summary: Downloads and seeds your torrents
+order: 10
+image: lscr.io/linuxserver/qbittorrent:latest
+web: {port: 8080}
+health: {path: /, timeout: 120}
+torrent_port: true
+stop_seconds: 60
+env:
+  WEBUI_PORT: "{{web_port}}"
+  TORRENTING_PORT: "{{torrent_port}}"
+folders: [torrents/tv, torrents/movies]
+mounts:
+  - {source: ., target: /data}
+files:
+  # No second password: the Haven login already protects this page, and only
+  # Haven's private network is allowed in without one.
+  - path: qBittorrent/qBittorrent.conf
+    content: |
+      [AutoRun]
+      enabled=false
+      program=
+
+      [BitTorrent]
+      Session\DefaultSavePath=/data/torrents
+      Session\DisableAutoTMMByDefault=false
+      Session\Port={{torrent_port}}
+
+      [LegalNotice]
+      Accepted=true
+
+      [Preferences]
+      Connection\UPnP=false
+      WebUI\Address=*
+      WebUI\AuthSubnetWhitelist={{subnet}}
+      WebUI\AuthSubnetWhitelistEnabled=true
+      WebUI\ServerDomains=*
+connect: {kind: torrent}
+backup_exclude: [qBittorrent/logs]

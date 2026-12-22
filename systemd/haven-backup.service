@@ -1,0 +1,7 @@
+[Unit]
+Description=Weekly Haven backup
+After=haven-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/haven backup --auto

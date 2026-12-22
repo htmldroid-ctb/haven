@@ -1,0 +1,17 @@
+[Unit]
+Description=Haven agent (installs and manages the apps)
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -m haven.agent
+WorkingDirectory=/opt/haven
+Environment=PYTHONDONTWRITEBYTECODE=1
+RuntimeDirectory=haven
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

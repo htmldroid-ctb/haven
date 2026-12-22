@@ -1,0 +1,31 @@
+id: radarr
+name: Radarr
+summary: Finds films and keeps your library up to date
+order: 30
+image: lscr.io/linuxserver/radarr:latest
+web: {port: 7878}
+health: {path: /ping, timeout: 180}
+folders: [media/movies, torrents/movies]
+mounts:
+  # One shared folder, so finished downloads are hard-linked instead of copied.
+  - {source: ., target: /data}
+api_key: {file: config.xml}
+files:
+  - path: config.xml
+    content: |
+      <Config>
+        <BindAddress>*</BindAddress>
+        <Port>7878</Port>
+        <ApiKey>{{api_key}}</ApiKey>
+        <AuthenticationMethod>External</AuthenticationMethod>
+        <AuthenticationRequired>Enabled</AuthenticationRequired>
+        <LogLevel>info</LogLevel>
+      </Config>
+connect:
+  kind: library
+  api: /api/v3
+  root_folder: /data/media/movies
+  category: movies
+  category_field: movieCategory
+  prowlarr_app: Radarr
+backup_exclude: [logs, MediaCover, Backups]
